@@ -5,4 +5,4 @@ Plateforme d'intelligence documentaire : OCR (Tesseract) + IA (Groq) + validatio
 Stack : React + TypeScript + Tailwind, FastAPI, PostgreSQL, Docker Compose.
 
 Démarrage rapide : voir la section "Lancer le projet" des instructions.
-Documentation API : http://localhost:8000/docs
+Documentation API : http://localhost:8000/docs"# DocuMind-AI" 
