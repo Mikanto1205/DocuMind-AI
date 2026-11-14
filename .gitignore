@@ -1,25 +1,67 @@
+# ==============================
+# ENVIRONNEMENTS PYTHON
+# ==============================
 venv/
 backend/venv/
-backend/.env
+.venv/
+backend/.venv/
 __pycache__/
-*.pyc
+*.py[cod]
 .pytest_cache/
-*.log
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# ==============================
+# VARIABLES SECRÈTES
+# ==============================
+.env
+.env.*
+!.env.example
+backend/.env
+
+# ==============================
+# FRONTEND
+# ==============================
 frontend/node_modules/
 frontend/dist/
-.env
+frontend/.vite/
+*.tsbuildinfo
+
+# ==============================
+# LOGS ET CACHES
+# ==============================
+*.log
+*.tmp
+.cache/
+
+# ==============================
+# DOCUMENTS ET DONNÉES PRIVÉES
+# ==============================
 storage/uploads/*
 !storage/uploads/.gitkeep
 storage/inbox/
+*.jsonl
+
+# ==============================
+# MODÈLES IA
+# ==============================
 backend/models/
+
+# ==============================
+# SAUVEGARDES
+# ==============================
 _archives/
 _sauvegarde_*.zip
 
-# Ne pas publier : rapport d'audit de sécurité, données reçues par le webhook de test, caches et fichiers de travail
+# ==============================
+# RAPPORTS ET AUDITS
+# ==============================
 docs/RAPPORT_AUDIT_SECURITE.pdf
-*.jsonl
-.ruff_cache/
-.mypy_cache/
-frontend/_t_*.html
-*.tsbuildinfo
 docs/rapport_audit/
+
+# ==============================
+# FICHIERS DE TRAVAIL
+# ==============================
+frontend/_t_*.html
