@@ -1,0 +1,28 @@
+# Normes de code du backend : PEP 8 (pycodestyle), Pyflakes, isort, pyupgrade, bugbear, simplifications.
+# Vérification : python -m ruff check .   ·   Mise en forme : python -m ruff format .
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["venv", "storage", "models"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "UP", "B", "SIM", "N", "C4", "RET"]
+ignore = [
+    "B008",    # Depends(...) dans les signatures : idiome FastAPI
+    "RET504",  # variable nommée avant return : lisibilité voulue
+    "SIM108",  # ternaire forcé : moins lisible sur les conditions longues
+    "N818",    # exceptions métier nommées sans suffixe Error (UnsafeUrl, IngestError existe déjà)
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "tests"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["N802", "E501"]
+"app/features/extraction/llm.py" = ["E501"]  # texte des prompts : les retours à la ligne font partie du prompt
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

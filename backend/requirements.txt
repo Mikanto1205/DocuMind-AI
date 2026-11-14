@@ -1,0 +1,38 @@
+fastapi>=0.115
+uvicorn[standard]>=0.34
+sqlalchemy>=2.0.36
+psycopg[binary]>=3.2.3
+pydantic>=2.10
+pydantic-settings>=2.7
+email-validator>=2.2
+python-multipart>=0.0.20
+PyJWT>=2.10
+bcrypt>=4.2
+pytesseract>=0.3.13
+pymupdf>=1.25
+pillow>=11.0
+numpy>=1.26
+httpx>=0.28
+openpyxl>=3.1.5
+cryptography>=44.0
+pytest>=8.3
+
+# ─── Fraude ML ───
+scikit-learn>=1.5
+joblib>=1.4
+
+# ─── Réponse 2 : manques constructibles ───
+statsmodels>=0.14
+rfc3161ng>=2.1
+wia>=0.0.1 ; sys_platform == "win32"
+
+# ─── Multi-tenant + multi-lignes + ML mapping (aucune dépendance supplémentaire) ───
+
+# ─── Kafka ───
+kafka-python>=2.0
+
+# ─── S3 / MinIO ───
+boto3>=1.35
+
+# ─── GraphQL ───
+strawberry-graphql[fastapi]>=0.240

@@ -1,0 +1,11 @@
+global:
+  scrape_interval: 15s
+scrape_configs:
+  - job_name: "documind"
+    metrics_path: "/api/metrics"
+    # /api/metrics exige une authentification : même valeur que METRICS_TOKEN dans backend/.env
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/metrics_token
+    static_configs:
+      - targets: ["backend:8000"]

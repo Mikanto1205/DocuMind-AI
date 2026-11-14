@@ -1,0 +1,275 @@
+"""Migrations idempotentes exécutées à chaque démarrage (pas d'Alembic).
+Chaque instruction doit pouvoir être rejouée sans effet de bord."""
+
+import logging
+
+from sqlalchemy import text
+
+from app.core.config import settings
+from app.core.database import engine
+
+log = logging.getLogger("documind.migrate")
+
+DEFAULT_TENANT_NAME = "DocuMind Default"
+_DEFAULT = "(SELECT id FROM tenants WHERE slug = :slug)"
+PUBLIC_ID_TABLES = (
+    "users",
+    "documents",
+    "extraction_fields",
+    "validation_events",
+    "document_comments",
+    "business_rules",
+    "anomalies",
+    "integrations",
+    "notifications",
+    "reference_cases",
+    "reference_runs",
+    "field_aliases",
+    "document_lines",
+    "assistant_conversations",
+)
+
+STATEMENTS = [
+    # ─── Multi-tenant ───
+    """CREATE TABLE IF NOT EXISTS tenants (
+        id SERIAL PRIMARY KEY,
+        name VARCHAR(120) UNIQUE NOT NULL,
+        slug VARCHAR(60) UNIQUE NOT NULL,
+        is_active BOOLEAN NOT NULL DEFAULT TRUE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )""",
+    "UPDATE tenants SET is_active = TRUE WHERE is_active IS NULL",
+    "UPDATE tenants SET created_at = NOW() WHERE created_at IS NULL",
+    # Tenant par défaut (le même que seed.py, jamais un second tenant « démo » orphelin)
+    "INSERT INTO tenants (name, slug, is_active, created_at) "
+    "SELECT CAST(:name AS VARCHAR), CAST(:slug AS VARCHAR), TRUE, NOW() "
+    "WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE slug = CAST(:slug AS VARCHAR))",
+    # Colonnes tenant_id des tables historiques
+    *[
+        f"ALTER TABLE {t} ADD COLUMN IF NOT EXISTS tenant_id INTEGER REFERENCES tenants(id)"
+        for t in (
+            "users",
+            "documents",
+            "extraction_fields",
+            "validation_events",
+            "document_comments",
+            "business_rules",
+            "anomalies",
+            "integrations",
+            "audit_logs",
+            "reference_cases",
+            "reference_runs",
+            "field_aliases",
+            "document_embeddings",
+        )
+    ],
+    *[
+        f"UPDATE {t} SET tenant_id = {_DEFAULT} WHERE tenant_id IS NULL"
+        for t in (
+            "users",
+            "documents",
+            "extraction_fields",
+            "validation_events",
+            "document_comments",
+            "business_rules",
+            "anomalies",
+            "integrations",
+        )
+    ],
+    # Tables de la qualité : le tenant se déduit du document ou de l'auteur
+    "UPDATE reference_cases r SET tenant_id = d.tenant_id FROM documents d "
+    "WHERE r.document_id = d.id AND r.tenant_id IS NULL",
+    "UPDATE document_embeddings e SET tenant_id = d.tenant_id FROM documents d "
+    "WHERE e.document_id = d.id AND e.tenant_id IS NULL",
+    "UPDATE reference_runs r SET tenant_id = u.tenant_id FROM users u "
+    "WHERE r.created_by = u.id AND r.tenant_id IS NULL",
+    f"UPDATE reference_runs SET tenant_id = {_DEFAULT} WHERE tenant_id IS NULL",
+    f"UPDATE field_aliases SET tenant_id = {_DEFAULT} WHERE tenant_id IS NULL",
+    # Alias : unicité par tenant (et non plus globale)
+    "DROP INDEX IF EXISTS ix_field_aliases_alias",
+    "CREATE UNIQUE INDEX IF NOT EXISTS ux_field_aliases_tenant_alias ON field_aliases (tenant_id, alias)",
+    # Index
+    "CREATE INDEX IF NOT EXISTS ix_users_tenant ON users (tenant_id)",
+    "CREATE INDEX IF NOT EXISTS ix_documents_tenant ON documents (tenant_id)",
+    "CREATE INDEX IF NOT EXISTS ix_anomalies_tenant ON anomalies (tenant_id)",
+    "CREATE INDEX IF NOT EXISTS ix_audit_logs_tenant ON audit_logs (tenant_id)",
+    "CREATE INDEX IF NOT EXISTS ix_reference_cases_tenant ON reference_cases (tenant_id)",
+    "CREATE INDEX IF NOT EXISTS ix_reference_runs_tenant ON reference_runs (tenant_id)",
+    "CREATE INDEX IF NOT EXISTS ix_document_embeddings_tenant ON document_embeddings (tenant_id)",
+    "CREATE INDEX IF NOT EXISTS ix_users_email_lower ON users (lower(email))",
+    # Colonnes ajoutées au fil des versions
+    "ALTER TABLE documents ADD COLUMN IF NOT EXISTS stage VARCHAR(20)",
+    "ALTER TABLE documents ADD COLUMN IF NOT EXISTS assigned_to INTEGER",
+    "ALTER TABLE documents ADD COLUMN IF NOT EXISTS escalated BOOLEAN NOT NULL DEFAULT FALSE",
+    "ALTER TABLE documents ADD COLUMN IF NOT EXISTS fraud_score INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE extraction_fields ADD COLUMN IF NOT EXISTS bbox JSON",
+    "ALTER TABLE integrations ADD COLUMN IF NOT EXISTS mapping JSON",
+    "ALTER TABLE integrations ADD COLUMN IF NOT EXISTS auto_send BOOLEAN NOT NULL DEFAULT FALSE",
+    "CREATE INDEX IF NOT EXISTS ix_documents_status_type ON documents (status, doc_type)",
+    "CREATE INDEX IF NOT EXISTS ix_documents_validated_at ON documents (validated_at)",
+    # ─── Notifications + scores de confiance ───
+    "ALTER TABLE documents ADD COLUMN IF NOT EXISTS fraud_score_prev INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE documents ADD COLUMN IF NOT EXISTS confidence_score FLOAT NOT NULL DEFAULT 1.0",
+    "CREATE INDEX IF NOT EXISTS ix_documents_confidence_score ON documents (confidence_score)",
+    """CREATE TABLE IF NOT EXISTS notifications (
+        id SERIAL PRIMARY KEY,
+        tenant_id INTEGER NOT NULL REFERENCES tenants(id),
+        user_id INTEGER REFERENCES users(id),
+        document_id INTEGER REFERENCES documents(id) ON DELETE CASCADE,
+        kind VARCHAR(40) NOT NULL,
+        title VARCHAR(200) NOT NULL,
+        message TEXT NOT NULL,
+        severity VARCHAR(10) NOT NULL DEFAULT 'info',
+        payload JSONB,
+        read_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )""",
+    "CREATE INDEX IF NOT EXISTS ix_notifications_tenant  ON notifications (tenant_id)",
+    "CREATE INDEX IF NOT EXISTS ix_notifications_user    ON notifications (user_id)",
+    "CREATE INDEX IF NOT EXISTS ix_notifications_doc     ON notifications (document_id)",
+    "CREATE INDEX IF NOT EXISTS ix_notifications_kind    ON notifications (kind)",
+    "CREATE INDEX IF NOT EXISTS ix_notifications_created ON notifications (created_at)",
+    # ─── Types de documents ouverts (reconnus par l'IA au-delà des types connus) ───
+    "ALTER TABLE documents ADD COLUMN IF NOT EXISTS doc_type_label VARCHAR(120)",
+    # Élargissement de doc_type à 60 caractères, seulement s'il est plus court (pas de verrou inutile au démarrage)
+    *[
+        f"""DO $$ BEGIN
+        IF (SELECT character_maximum_length FROM information_schema.columns
+            WHERE table_name = '{t}' AND column_name = 'doc_type') < 60 THEN
+          ALTER TABLE {t} ALTER COLUMN doc_type TYPE VARCHAR(60);
+        END IF;
+      END $$"""
+        for t in ("documents", "business_rules", "reference_cases")
+    ],
+    # ─── Identifiants publics (UUID) : seuls exposés par l'API ; l'entier id reste la clé interne ───
+    # (audit_logs et audit_seals gardent leur numéro : il fait partie des données signées)
+    *[
+        sql
+        for t in PUBLIC_ID_TABLES
+        for sql in (
+            f"ALTER TABLE {t} ADD COLUMN IF NOT EXISTS uuid UUID NOT NULL DEFAULT gen_random_uuid()",
+            f"CREATE UNIQUE INDEX IF NOT EXISTS ix_{t}_uuid ON {t} (uuid)",
+        )
+    ],
+    # ─── Résolution des anomalies : qui, quand, pourquoi (réouverture possible) ───
+    "ALTER TABLE anomalies ADD COLUMN IF NOT EXISTS resolved_by INTEGER REFERENCES users(id)",
+    "ALTER TABLE anomalies ADD COLUMN IF NOT EXISTS resolved_at TIMESTAMPTZ",
+    "ALTER TABLE anomalies ADD COLUMN IF NOT EXISTS resolution_note TEXT",
+    # Données structurées de l'extraction (vides pour les documents traités avant leur ajout)
+    "ALTER TABLE documents ADD COLUMN IF NOT EXISTS structured JSON",
+    # ─── Historique des envois vers les systèmes cibles : reprise unique des envois antérieurs ───
+    # (réussis : historique des documents ; échecs automatiques : journal d'audit). Table créée par create_all.
+    """INSERT INTO integration_deliveries (uuid, tenant_id, integration_id, document_id, user_id, auto, ok, error,
+                                           created_at)
+    SELECT gen_random_uuid(), x.tenant_id, i.id, x.document_id, x.user_id, x.auto, x.ok, x.error, x.created_at
+    FROM (
+        SELECT e.tenant_id, e.document_id, e.user_id, COALESCE((e.details->>'auto')::boolean, FALSE) AS auto,
+               TRUE AS ok, NULL AS error, e.created_at, unnest(string_to_array(e.details->>'cible', ', ')) AS cible
+        FROM validation_events e WHERE e.action = 'integration'
+        UNION ALL
+        SELECT a.tenant_id, a.entity_id, NULL, TRUE, FALSE, a.details->>'erreur', a.ts::timestamptz, a.details->>'cible'
+        FROM audit_logs a
+        WHERE a.action = 'integration.error' AND EXISTS (SELECT 1 FROM documents d WHERE d.id = a.entity_id)
+    ) x
+    JOIN integrations i ON i.tenant_id = x.tenant_id AND i.name = x.cible
+    WHERE NOT EXISTS (SELECT 1 FROM integration_deliveries)""",
+    # ─── Gestion des conversations de l'assistant : épinglage, archivage, partage en lecture seule ───
+    "ALTER TABLE assistant_conversations ADD COLUMN IF NOT EXISTS pinned BOOLEAN NOT NULL DEFAULT FALSE",
+    "ALTER TABLE assistant_conversations ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ",
+    "ALTER TABLE assistant_conversations ADD COLUMN IF NOT EXISTS shared BOOLEAN NOT NULL DEFAULT FALSE",
+    # Documents cités par les réponses déjà enregistrées : rattachés une fois à leur conversation (idempotent)
+    """INSERT INTO assistant_conversation_documents (conversation_id, document_id, tenant_id, origin, added_at)
+    SELECT m.conversation_id, d.id, m.tenant_id, 'cite', MIN(m.created_at)
+    FROM assistant_messages m
+    CROSS JOIN LATERAL json_array_elements(
+        CASE WHEN json_typeof(m.data->'sources') = 'array' THEN m.data->'sources' ELSE '[]'::json END
+    ) AS s
+    JOIN documents d ON d.tenant_id = m.tenant_id AND d.uuid::text = s->>'id'
+    WHERE m.role = 'ai' AND m.data IS NOT NULL
+    GROUP BY m.conversation_id, d.id, m.tenant_id
+    ON CONFLICT DO NOTHING""",
+]
+
+# ─── Recherche plein texte ───
+# Configuration « simple » (numéros et noms gardés tels quels, toutes langues) + unaccent si l'extension
+# est disponible (« echeance » trouve « échéance »). La même expression sert aux index et aux requêtes
+# (api/documents.py : SEARCH_CONFIG). Texte OCR tronqué : un tsvector est limité à 1 Mo.
+SEARCH_CONFIG = "documind_search"
+SEARCH_STATEMENTS = [
+    "DROP INDEX IF EXISTS ix_extraction_fields_value_tsv",  # v1 : config 'simple' sans unaccent
+    "ALTER TABLE documents DROP COLUMN IF EXISTS search_tsv",
+    "ALTER TABLE documents ADD COLUMN IF NOT EXISTS search_vector tsvector GENERATED ALWAYS AS "
+    f"(to_tsvector('{SEARCH_CONFIG}'::regconfig, coalesce(filename, '') || ' ' || "
+    "left(coalesce(ocr_text, ''), 200000))) STORED",
+    "CREATE INDEX IF NOT EXISTS ix_documents_search_vector ON documents USING GIN (search_vector)",
+    "CREATE INDEX IF NOT EXISTS ix_extraction_fields_value_search ON extraction_fields "
+    f"USING GIN (to_tsvector('{SEARCH_CONFIG}'::regconfig, coalesce(value, '')))",
+]
+
+
+def _search_config(conn) -> None:
+    """Crée la configuration de recherche une fois ; sans droit sur l'extension, recherche sensible aux accents."""
+    if conn.execute(text("SELECT 1 FROM pg_ts_config WHERE cfgname = :n"), {"n": SEARCH_CONFIG}).first():
+        return
+    try:
+        with conn.begin_nested():
+            conn.execute(text("CREATE EXTENSION IF NOT EXISTS unaccent"))
+        unaccent = True
+    except Exception as exc:
+        log.warning("Extension unaccent indisponible (%s) : recherche sensible aux accents", str(exc)[:120])
+        unaccent = False
+    conn.execute(text(f"CREATE TEXT SEARCH CONFIGURATION {SEARCH_CONFIG} (COPY = simple)"))
+    if unaccent:
+        conn.execute(
+            text(
+                f"ALTER TEXT SEARCH CONFIGURATION {SEARCH_CONFIG} "
+                "ALTER MAPPING FOR hword, hword_part, word WITH unaccent, simple"
+            )
+        )
+
+
+# Journal d'audit en ajout seul : toute modification ou suppression est refusée par la base
+AUDIT_FUNCTION = """CREATE OR REPLACE FUNCTION documind_audit_immutable() RETURNS trigger AS $$
+BEGIN
+  RAISE EXCEPTION 'audit_logs est en ajout seul : modification et suppression interdites';
+END;
+$$ LANGUAGE plpgsql"""
+AUDIT_TRIGGERS = {
+    "trg_audit_immutable": "CREATE TRIGGER trg_audit_immutable BEFORE UPDATE OR DELETE ON audit_logs "
+    "FOR EACH ROW EXECUTE PROCEDURE documind_audit_immutable()",
+    "trg_audit_no_truncate": "CREATE TRIGGER trg_audit_no_truncate BEFORE TRUNCATE ON audit_logs "
+    "FOR EACH STATEMENT EXECUTE PROCEDURE documind_audit_immutable()",
+}
+
+
+def run() -> None:
+    params = {"slug": settings.DEFAULT_TENANT_SLUG, "name": DEFAULT_TENANT_NAME}
+    with engine.begin() as conn:
+        conn.execute(text("SELECT pg_advisory_xact_lock(424243)"))
+        for sql in STATEMENTS:
+            stmt = text(sql)
+            conn.execute(stmt, {k: v for k, v in params.items() if f":{k}" in sql})
+        _search_config(conn)
+        for sql in SEARCH_STATEMENTS:
+            conn.execute(text(sql))
+
+        # Entrées d'audit antérieures au multi-tenant : rattachement unique, trigger levé le temps de l'UPDATE
+        orphans = conn.execute(text("SELECT count(*) FROM audit_logs WHERE tenant_id IS NULL")).scalar()
+        if orphans:
+            for name in AUDIT_TRIGGERS:
+                conn.execute(text(f"DROP TRIGGER IF EXISTS {name} ON audit_logs"))
+            conn.execute(
+                text(f"UPDATE audit_logs SET tenant_id = {_DEFAULT} WHERE tenant_id IS NULL"),
+                {"slug": settings.DEFAULT_TENANT_SLUG},
+            )
+
+        conn.execute(text(AUDIT_FUNCTION))
+        existing = {
+            r[0]
+            for r in conn.execute(
+                text("SELECT tgname FROM pg_trigger WHERE tgrelid = 'audit_logs'::regclass AND NOT tgisinternal")
+            )
+        }
+        for name, sql in AUDIT_TRIGGERS.items():
+            if name not in existing:
+                conn.execute(text(sql))

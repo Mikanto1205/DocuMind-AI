@@ -1,0 +1,282 @@
+import { useState, type FormEvent } from "react";
+import { Download, Pencil, UserX } from "lucide-react";
+import { useAuth } from "@/features/auth/useAuth";
+import { TableLimits } from "@/shared/components/TableLimits";
+import { useFetch } from "@/shared/hooks/useFetch";
+import { api, downloadBlob, errMsg } from "@/shared/api/client";
+import type { User } from "@/features/auth/types";
+import type { Role } from "@/shared/types";
+import { limitRows, ROLE_LABELS } from "@/shared/utils";
+
+// Comptes effacés (RGPD) : pseudonyme conservé pour l'historique, plus modifiables
+const isAnonymized = (u: User) => u.email.endsWith("@anonyme.invalid");
+
+export default function UsersTab() {
+  const { user: me } = useAuth();
+  const { data, reload } = useFetch<User[]>("/users");
+  const [form, setForm] = useState({ email: "", full_name: "", password: "", role: "operateur" as Role });
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [showAnon, setShowAnon] = useState(false);
+  const anonCount = data?.filter(isAnonymized).length ?? 0;
+  const users = data?.filter((u) => showAnon || !isAnonymized(u)) ?? [];
+  const [rows, setRows] = useState<number | null>(25);
+  const visible = limitRows(users, rows);
+
+  const create = async (e: FormEvent) => {
+    e.preventDefault();
+    try {
+      await api.post("/users", form);
+      setForm({ email: "", full_name: "", password: "", role: "operateur" });
+      setMsg({ ok: true, text: "Utilisateur créé" });
+      reload();
+    } catch (err) {
+      setMsg({ ok: false, text: errMsg(err) });
+    }
+  };
+  const patch = async (id: string, body: object) => {
+    try {
+      await api.patch(`/users/${id}`, body);
+      reload();
+    } catch (err) {
+      setMsg({ ok: false, text: errMsg(err) });
+    }
+  };
+  const [edit, setEdit] = useState<{ id: string; full_name: string; email: string; password: string } | null>(null);
+  const saveEdit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!edit) return;
+    const u = data?.find((x) => x.id === edit.id);
+    const body: Record<string, string> = {};
+    if (u && edit.full_name !== u.full_name) body.full_name = edit.full_name;
+    if (u && edit.email !== u.email) body.email = edit.email;
+    if (edit.password) body.password = edit.password;
+    if (Object.keys(body).length === 0) {
+      setEdit(null);
+      return;
+    }
+    try {
+      await api.patch(`/users/${edit.id}`, body);
+      setMsg({ ok: true, text: "Utilisateur modifié" });
+      setEdit(null);
+      reload();
+    } catch (err) {
+      setMsg({ ok: false, text: errMsg(err) });
+    }
+  };
+  const exportData = async (u: User) => {
+    try {
+      await downloadBlob(`/users/${u.id}/export`, `rgpd_utilisateur_${u.id}.json`);
+      setMsg({ ok: true, text: `Données de ${u.full_name} exportées` });
+    } catch (err) {
+      setMsg({ ok: false, text: errMsg(err) });
+    }
+  };
+  const anonymize = async (u: User) => {
+    if (
+      !window.confirm(
+        `Anonymiser ${u.full_name} (${u.email}) ?\n\nSon nom et son e-mail seront effacés définitivement et le compte ne pourra plus se connecter. L'historique des documents est conservé sous un pseudonyme. Pensez à exporter ses données avant si elles sont demandées.`,
+      )
+    )
+      return;
+    try {
+      await api.post(`/users/${u.id}/anonymize`);
+      setMsg({ ok: true, text: "Compte anonymisé" });
+      reload();
+    } catch (err) {
+      setMsg({ ok: false, text: errMsg(err) });
+    }
+  };
+
+  return (
+    <div className="grid gap-6 xl:grid-cols-3">
+      <div className="space-y-3 xl:col-span-2">
+        <TableLimits rows={rows} onRows={setRows} shown={visible.length} total={data ? users.length : undefined} />
+        <div className="card overflow-x-auto">
+          <table className="w-full">
+            <thead className="border-b border-slate-200 bg-slate-50">
+              <tr>
+                <th className="th">Nom</th>
+                <th className="th">E-mail</th>
+                <th className="th">Rôle</th>
+                <th className="th">Actif</th>
+                <th className="th">RGPD</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {visible.map((u) => {
+                const anon = isAnonymized(u);
+                return (
+                  <tr key={u.id} className={anon ? "text-slate-400" : ""}>
+                    <td className="td font-medium">{u.full_name}</td>
+                    <td className="td text-slate-500">{u.email}</td>
+                    <td className="td">
+                      <select
+                        className="input !py-1"
+                        value={u.role}
+                        disabled={anon}
+                        aria-label={`Rôle de ${u.full_name}`}
+                        onChange={(e) => patch(u.id, { role: e.target.value })}
+                      >
+                        {Object.entries(ROLE_LABELS).map(([k, v]) => (
+                          <option key={k} value={k}>
+                            {v}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="td">
+                      <input
+                        type="checkbox"
+                        checked={u.is_active}
+                        disabled={anon}
+                        aria-label={`${u.full_name} actif`}
+                        onChange={(e) => patch(u.id, { is_active: e.target.checked })}
+                      />
+                    </td>
+                    <td className="td">
+                      <div className="flex gap-1">
+                        {!anon && (
+                          <button
+                            type="button"
+                            className="btn-secondary !px-2 !py-1 text-xs"
+                            title="Modifier (nom, e-mail, mot de passe)"
+                            aria-label={`Modifier ${u.full_name}`}
+                            onClick={() => setEdit({ id: u.id, full_name: u.full_name, email: u.email, password: "" })}
+                          >
+                            <Pencil size={14} />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn-secondary !px-2 !py-1 text-xs"
+                          title="Exporter ses données personnelles (JSON)"
+                          aria-label={`Exporter les données de ${u.full_name}`}
+                          onClick={() => exportData(u)}
+                        >
+                          <Download size={14} />
+                        </button>
+                        {!anon && u.id !== me?.id && (
+                          <button
+                            type="button"
+                            className="btn-secondary !px-2 !py-1 text-xs text-red-600"
+                            title="Anonymiser (droit à l'effacement)"
+                            aria-label={`Anonymiser ${u.full_name}`}
+                            onClick={() => anonymize(u)}
+                          >
+                            <UserX size={14} />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {anonCount > 0 && (
+            <div className="border-t border-slate-100 px-4 py-2 text-xs text-slate-500">
+              <button type="button" className="text-blue-600 hover:underline" onClick={() => setShowAnon(!showAnon)}>
+                {showAnon ? "Masquer" : "Afficher"} les comptes anonymisés ({anonCount})
+              </button>
+              {showAnon && (
+                <span> — conservés sous pseudonyme pour l'historique des documents et le journal d'audit.</span>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {edit ? (
+        <form onSubmit={saveEdit} className="card space-y-3 p-4">
+          <h3 className="font-semibold text-slate-900">Modifier l'utilisateur</h3>
+          <p className="text-xs text-slate-500">
+            Pour corriger les informations de la même personne. Pour quelqu'un d'autre, créez un nouveau compte :
+            l'historique doit rester attribué à la bonne personne.
+          </p>
+          <label className="block text-xs text-slate-600">
+            Nom complet
+            <input
+              className="input mt-1"
+              required
+              minLength={2}
+              maxLength={150}
+              value={edit.full_name}
+              onChange={(e) => setEdit({ ...edit, full_name: e.target.value })}
+            />
+          </label>
+          <label className="block text-xs text-slate-600">
+            E-mail
+            <input
+              className="input mt-1"
+              type="email"
+              required
+              value={edit.email}
+              onChange={(e) => setEdit({ ...edit, email: e.target.value })}
+            />
+          </label>
+          <label className="block text-xs text-slate-600">
+            Nouveau mot de passe (vide = inchangé)
+            <input
+              className="input mt-1"
+              type="password"
+              minLength={12}
+              maxLength={72}
+              autoComplete="new-password"
+              value={edit.password}
+              onChange={(e) => setEdit({ ...edit, password: e.target.value })}
+            />
+          </label>
+          <div className="flex gap-2">
+            <button className="btn-primary flex-1">Enregistrer</button>
+            <button type="button" className="btn-secondary" onClick={() => setEdit(null)}>
+              Annuler
+            </button>
+          </div>
+          {msg && <p className={`text-xs ${msg.ok ? "text-emerald-600" : "text-red-600"}`}>{msg.text}</p>}
+        </form>
+      ) : (
+        <form onSubmit={create} className="card space-y-3 p-4">
+          <h3 className="font-semibold text-slate-900">Nouvel utilisateur</h3>
+          <input
+            className="input"
+            placeholder="Nom complet"
+            required
+            value={form.full_name}
+            onChange={(e) => setForm({ ...form, full_name: e.target.value })}
+          />
+          <input
+            className="input"
+            type="email"
+            placeholder="E-mail"
+            required
+            value={form.email}
+            onChange={(e) => setForm({ ...form, email: e.target.value })}
+          />
+          <input
+            className="input"
+            type="password"
+            placeholder="Mot de passe (12 car. min., 3 types)"
+            minLength={12}
+            maxLength={72}
+            required
+            value={form.password}
+            onChange={(e) => setForm({ ...form, password: e.target.value })}
+          />
+          <select
+            className="input"
+            value={form.role}
+            onChange={(e) => setForm({ ...form, role: e.target.value as Role })}
+          >
+            {Object.entries(ROLE_LABELS).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v}
+              </option>
+            ))}
+          </select>
+          <button className="btn-primary w-full">Créer</button>
+          {msg && <p className={`text-xs ${msg.ok ? "text-emerald-600" : "text-red-600"}`}>{msg.text}</p>}
+        </form>
+      )}
+    </div>
+  );
+}

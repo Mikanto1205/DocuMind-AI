@@ -1,0 +1,559 @@
+@import "tailwindcss";
+
+@theme {
+  --color-navy-900: #0a1633;
+  --color-navy-800: #0f2150;
+  --color-navy-700: #16307a;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  @apply bg-slate-50 text-slate-800 antialiased;
+  font-family:
+    Inter,
+    "Segoe UI",
+    system-ui,
+    -apple-system,
+    sans-serif;
+}
+
+/* ───────── Accessibilité ───────── */
+:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.skip-link {
+  position: absolute;
+  left: -999px;
+  top: 8px;
+  z-index: 100;
+  background: #fff;
+  color: #1d4ed8;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.skip-link:focus {
+  left: 8px;
+}
+
+/* ───────── Keyframes ───────── */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes pop {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@keyframes scan {
+  0% {
+    top: -6%;
+  }
+  100% {
+    top: 104%;
+  }
+}
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+@keyframes stripes {
+  to {
+    background-position: 28px 0;
+  }
+}
+@keyframes ring-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.45);
+  }
+  100% {
+    box-shadow: 0 0 0 12px rgba(37, 99, 235, 0);
+  }
+}
+@keyframes float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -26px, 0) scale(1.06);
+  }
+}
+@keyframes hue {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+@keyframes blink-box {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 7px rgba(245, 158, 11, 0);
+  }
+}
+@keyframes bounce-dot {
+  0%,
+  80%,
+  100% {
+    transform: scale(0.5);
+    opacity: 0.4;
+  }
+  40% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@keyframes grow {
+  from {
+    width: 0;
+  }
+}
+@keyframes msg-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ───────── Utilitaires de mouvement ───────── */
+.page {
+  animation: page-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.animate-fade {
+  animation: fade 0.4s ease both;
+}
+.animate-pop {
+  animation: pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.bar-grow {
+  animation: grow 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.ring-pulse {
+  animation: ring-pulse 1.6s ease-out infinite;
+}
+
+.stagger > * {
+  animation: rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.stagger > :nth-child(2),
+.grid > .card:nth-child(2) {
+  animation-delay: 0.06s;
+}
+.stagger > :nth-child(3),
+.grid > .card:nth-child(3) {
+  animation-delay: 0.12s;
+}
+.stagger > :nth-child(4),
+.grid > .card:nth-child(4) {
+  animation-delay: 0.18s;
+}
+.stagger > :nth-child(5),
+.grid > .card:nth-child(5) {
+  animation-delay: 0.24s;
+}
+.stagger > :nth-child(6) {
+  animation-delay: 0.3s;
+}
+.stagger > :nth-child(7) {
+  animation-delay: 0.36s;
+}
+.stagger > :nth-child(n + 8) {
+  animation-delay: 0.42s;
+}
+
+tbody > tr {
+  animation: fade 0.4s ease both;
+  transition: background-color 0.15s ease;
+}
+tbody > tr:nth-child(2) {
+  animation-delay: 0.04s;
+}
+tbody > tr:nth-child(3) {
+  animation-delay: 0.08s;
+}
+tbody > tr:nth-child(4) {
+  animation-delay: 0.12s;
+}
+tbody > tr:nth-child(5) {
+  animation-delay: 0.16s;
+}
+tbody > tr:nth-child(6) {
+  animation-delay: 0.2s;
+}
+tbody > tr:nth-child(n + 7) {
+  animation-delay: 0.24s;
+}
+ul.divide-y > li {
+  animation: fade 0.4s ease both;
+}
+form {
+  animation: rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.shimmer {
+  background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 37%, #e2e8f0 63%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+.progress-stripes {
+  background-color: #3b82f6;
+  background-image: linear-gradient(
+    45deg,
+    rgba(255, 255, 255, 0.28) 25%,
+    transparent 25%,
+    transparent 50%,
+    rgba(255, 255, 255, 0.28) 50%,
+    rgba(255, 255, 255, 0.28) 75%,
+    transparent 75%
+  );
+  background-size: 28px 28px;
+  animation: stripes 0.8s linear infinite;
+}
+.dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: #2563eb;
+  animation: bounce-dot 1.2s infinite ease-in-out;
+}
+.dot:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.dot:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+/* ───────── Analyse du document : balayage + zones sources ───────── */
+.scan-overlay {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(37, 99, 235, 0.07), rgba(37, 99, 235, 0.02));
+}
+.scan-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 64px;
+  top: -6%;
+  background: linear-gradient(
+    180deg,
+    rgba(59, 130, 246, 0) 0%,
+    rgba(59, 130, 246, 0.3) 85%,
+    rgba(96, 165, 250, 0.9) 100%
+  );
+  border-bottom: 2px solid #3b82f6;
+  box-shadow: 0 8px 28px rgba(59, 130, 246, 0.55);
+  animation: scan 2.4s ease-in-out infinite;
+}
+.bbox {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 3px;
+  z-index: 1;
+  border: 1.5px dashed rgba(37, 99, 235, 0.65);
+  background: rgba(37, 99, 235, 0.08);
+  transition: all 0.25s ease;
+  animation: pop 0.4s both;
+}
+.bbox-active {
+  z-index: 2;
+  border: 2px solid #f59e0b;
+  background: rgba(245, 158, 11, 0.25);
+  animation: blink-box 1.4s ease-in-out infinite;
+}
+
+/* ───────── Page de connexion ───────── */
+.login-hero {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #0a1633, #0f2150, #1d4ed8, #0f2150);
+  background-size: 300% 300%;
+  animation: hue 14s ease infinite;
+}
+.login-hero::before,
+.login-hero::after {
+  content: "";
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(60px);
+  opacity: 0.35;
+  animation: float 9s ease-in-out infinite;
+}
+.login-hero::before {
+  width: 320px;
+  height: 320px;
+  background: #38bdf8;
+  top: -80px;
+  right: -60px;
+}
+.login-hero::after {
+  width: 260px;
+  height: 260px;
+  background: #6366f1;
+  bottom: -60px;
+  left: -40px;
+  animation-delay: -4s;
+}
+.login-hero > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* ───────── Bandeau de page ───────── */
+.page-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1rem;
+  padding: 1.25rem;
+  color: #fff;
+  background: linear-gradient(120deg, #0f2150, #1d4ed8 60%, #38bdf8);
+  background-size: 200% 200%;
+  animation:
+    hue 12s ease infinite,
+    rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.page-hero::after {
+  content: "";
+  position: absolute;
+  right: -40px;
+  top: -40px;
+  width: 180px;
+  height: 180px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.12);
+  filter: blur(10px);
+}
+@media (min-width: 640px) {
+  .page-hero {
+    padding: 1.5rem;
+  }
+}
+
+/* ───────── Assistant (bulles) ───────── */
+.bubble-user,
+.bubble-ai {
+  animation: msg-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+  max-width: 92%;
+}
+.bubble-user {
+  @apply ml-auto rounded-2xl rounded-br-sm bg-blue-600 px-4 py-2.5 text-sm text-white shadow-sm;
+}
+.bubble-ai {
+  @apply mr-auto rounded-2xl rounded-bl-sm border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 shadow-sm;
+}
+
+/* ───────── Composants ───────── */
+@layer components {
+  .card {
+    @apply rounded-xl border border-slate-200 bg-white shadow-sm;
+    animation: rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+    transition:
+      box-shadow 0.2s ease,
+      border-color 0.2s ease;
+  }
+  .card:hover {
+    @apply shadow-md;
+  }
+  .input {
+    @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-slate-100 disabled:text-slate-500;
+  }
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition duration-150 hover:-translate-y-0.5 hover:bg-blue-700 hover:shadow-md active:translate-y-0 active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0;
+  }
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition duration-150 hover:-translate-y-0.5 hover:bg-slate-50 active:translate-y-0 active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0;
+  }
+  .btn-success {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition duration-150 hover:-translate-y-0.5 hover:bg-emerald-700 hover:shadow-md active:translate-y-0 active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0;
+  }
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-medium text-red-600 transition duration-150 hover:-translate-y-0.5 hover:bg-red-50 active:translate-y-0 active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-white px-3 py-1.5 text-xs font-medium text-slate-600 ring-1 ring-slate-200 transition hover:bg-slate-50;
+  }
+  .chip-on {
+    @apply bg-blue-600 text-white ring-blue-600 hover:bg-blue-700;
+  }
+  .th {
+    @apply px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500;
+  }
+  .td {
+    @apply px-4 py-3 text-sm;
+  }
+}
+
+/* Impression du rapport d'évaluation */
+@media print {
+  aside,
+  header,
+  button,
+  .no-print {
+    display: none !important;
+  }
+  main {
+    padding: 0 !important;
+  }
+  .card {
+    box-shadow: none;
+    border-color: #cbd5e1;
+    break-inside: avoid;
+  }
+}
+
+/* Accessibilité : respecter « réduire les animations » */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+/* ───────── Barre de progression professionnelle ───────── */
+.dm-track {
+  position: relative;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: rgb(255 255 255 / 0.25);
+}
+.dm-track-light {
+  background: rgb(226 232 240);
+}
+.dm-fill {
+  position: relative;
+  height: 100%;
+  border-radius: 9999px;
+  transition: width 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.dm-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.55), transparent);
+  transform: translateX(-100%);
+  animation: dm-shine 1.8s ease-in-out infinite;
+}
+.dm-fill-done::after {
+  animation: none;
+  display: none;
+}
+.dm-stripes {
+  background-image: linear-gradient(
+    45deg,
+    rgb(255 255 255 / 0.28) 25%,
+    transparent 25%,
+    transparent 50%,
+    rgb(255 255 255 / 0.28) 50%,
+    rgb(255 255 255 / 0.28) 75%,
+    transparent 75%
+  );
+  background-size: 1rem 1rem;
+  animation: dm-stripes 0.9s linear infinite;
+}
+.dm-pulse {
+  animation: dm-pulse 1.6s ease-out infinite;
+}
+.dm-enter {
+  animation: dm-enter 0.35s ease-out both;
+}
+
+@keyframes dm-shine {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes dm-stripes {
+  to {
+    background-position: 1rem 0;
+  }
+}
+@keyframes dm-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgb(37 99 235 / 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgb(37 99 235 / 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgb(37 99 235 / 0);
+  }
+}
+@keyframes dm-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dm-fill,
+  .dm-fill::after,
+  .dm-stripes,
+  .dm-pulse,
+  .dm-enter {
+    animation: none !important;
+    transition: none !important;
+  }
+}

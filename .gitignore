@@ -1,0 +1,25 @@
+venv/
+backend/venv/
+backend/.env
+__pycache__/
+*.pyc
+.pytest_cache/
+*.log
+frontend/node_modules/
+frontend/dist/
+.env
+storage/uploads/*
+!storage/uploads/.gitkeep
+storage/inbox/
+backend/models/
+_archives/
+_sauvegarde_*.zip
+
+# Ne pas publier : rapport d'audit de sécurité, données reçues par le webhook de test, caches et fichiers de travail
+docs/RAPPORT_AUDIT_SECURITE.pdf
+*.jsonl
+.ruff_cache/
+.mypy_cache/
+frontend/_t_*.html
+*.tsbuildinfo
+docs/rapport_audit/

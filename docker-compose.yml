@@ -1,0 +1,125 @@
+services:
+  # ─── PostgreSQL natif (hors Docker) ───
+  # Le backend se connecte à host.docker.internal:5432
+
+  backend:
+    build: ./backend
+    container_name: documind-backend
+    environment: &backend-env
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      DATABASE_URL: postgresql+psycopg://documind:${DB_PASSWORD:-documind_pwd}@host.docker.internal:5432/documind
+      SECRET_KEY: ${SECRET_KEY:-change-me-in-dev}
+      FILE_ENCRYPTION_KEY: ${FILE_ENCRYPTION_KEY:-}
+      AUDIT_SIGNING_KEY: ${AUDIT_SIGNING_KEY:-}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-qwen/qwen3.8-27b}
+      TESSERACT_CMD: tesseract
+      OCR_LANGS: fra+eng+ara
+      UPLOAD_DIR: /app/storage/uploads
+      CORS_ORIGINS: http://localhost:5173
+      FRAUD_ML_ENABLED: ${FRAUD_ML_ENABLED:-true}
+      FRAUD_ML_THRESHOLD: ${FRAUD_ML_THRESHOLD:-0.65}
+      FRAUD_ML_MODEL_PATH: /app/models/fraud_iforest.joblib
+      ODOO_URL: ${ODOO_URL:-}
+      ODOO_DB: ${ODOO_DB:-}
+      ODOO_USER: ${ODOO_USER:-}
+      ODOO_PASSWORD: ${ODOO_PASSWORD:-}
+      DOLIBARR_URL: ${DOLIBARR_URL:-}
+      DOLIBARR_API_KEY: ${DOLIBARR_API_KEY:-}
+      # Kafka (désactivé si vous ne l'utilisez pas)
+      KAFKA_BOOTSTRAP: kafka:29092
+      KAFKA_ENABLED: ${KAFKA_ENABLED:-false}
+      # S3 (RustFS)
+      S3_ENDPOINT: http://rustfs:9000
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-documind}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-documind_secret}
+      S3_BUCKET: ${S3_BUCKET:-documind}
+      S3_ENABLED: ${S3_ENABLED:-true}
+      # Keycloak (désactivé par défaut)
+      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM:-documind}
+      KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-documind-backend}
+      KEYCLOAK_ENABLED: ${KEYCLOAK_ENABLED:-false}
+    volumes:
+      - ./storage/uploads:/app/storage/uploads
+      - ./backend/models:/app/models
+    ports:
+      - "8000:8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  # ─── Kafka (profil « kafka ») : docker compose --profile kafka up, avec KAFKA_ENABLED=true ───
+  # Broker KRaft mono-nœud ; depuis l'hôte : 127.0.0.1:19092 (9092 est souvent réservé par Hyper-V ;
+  # pas « localhost », résolu d'abord en IPv6 ::1 sous Windows alors que le port n'écoute qu'en IPv4)
+  kafka:
+    image: apache/kafka:3.9.0
+    container_name: documind-kafka
+    profiles: ["kafka"]
+    ports:
+      - "127.0.0.1:19092:19092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:29092,CONTROLLER://:9093,EXTERNAL://:19092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,EXTERNAL://127.0.0.1:19092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_NUM_PARTITIONS: 3
+
+  # Workers : plusieurs instances possibles (docker compose --profile kafka up --scale worker=3)
+  worker:
+    build: ./backend
+    profiles: ["kafka"]
+    command: python worker.py
+    environment:
+      <<: *backend-env
+      KAFKA_ENABLED: "true"
+    volumes:
+      - ./storage/uploads:/app/storage/uploads
+      - ./backend/models:/app/models
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - kafka
+
+  frontend:
+    build: ./frontend
+    container_name: documind-frontend
+    environment:
+      VITE_PROXY_TARGET: http://backend:8000
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+
+  # ─── RustFS (S3) — Remplace MinIO ───
+  rustfs:
+    image: rustfs/rustfs:1.0.0
+    container_name: documind-rustfs
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:-documind}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:-documind_secret}
+    volumes:
+      - rustfs_data:/data
+
+  # ─── Adminer (interface PostgreSQL) ───
+  adminer:
+    image: adminer:4.8.1
+    container_name: documind-adminer
+    ports:
+      # Console d'administration de la base : accessible depuis la machine locale uniquement
+      - "127.0.0.1:8080:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  rustfs_data:
