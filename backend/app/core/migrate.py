@@ -188,6 +188,28 @@ STATEMENTS = [
     WHERE m.role = 'ai' AND m.data IS NOT NULL
     GROUP BY m.conversation_id, d.id, m.tenant_id
     ON CONFLICT DO NOTHING""",
+    # ─── Règles métier : description, catégorie, dates de création et de modification ───
+    "ALTER TABLE business_rules ADD COLUMN IF NOT EXISTS description TEXT",
+    "ALTER TABLE business_rules ADD COLUMN IF NOT EXISTS category VARCHAR(20)",
+    "ALTER TABLE business_rules ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ",
+    "ALTER TABLE business_rules ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ",
+    "ALTER TABLE business_rules ADD COLUMN IF NOT EXISTS updated_by INTEGER",
+    # Catégorie des règles existantes, déduite une fois de leur condition (modifiable ensuite)
+    """UPDATE business_rules SET category = CASE
+        WHEN operator IN ('required', 'empty') THEN 'validation'
+        WHEN operator = 'regex' THEN 'format'
+        WHEN field ~ '(date|echeance)' THEN 'dates'
+        WHEN field ~ '(montant|tva|total|solde|prix|quantite)' THEN 'finance'
+        ELSE 'conformite' END
+    WHERE category IS NULL""",
+    # Dates réelles reprises du journal d'audit (lecture seule) ; sans trace, elles restent inconnues
+    """UPDATE business_rules b
+    SET created_at = COALESCE(b.created_at, a.created_ts), updated_at = COALESCE(b.updated_at, a.last_ts)
+    FROM (SELECT tenant_id, entity_id,
+                 MIN(ts::timestamptz) FILTER (WHERE action = 'rule.create') AS created_ts,
+                 MAX(ts::timestamptz) AS last_ts
+          FROM audit_logs WHERE entity = 'rule' AND action LIKE 'rule.%' GROUP BY tenant_id, entity_id) a
+    WHERE a.tenant_id = b.tenant_id AND a.entity_id = b.id AND (b.created_at IS NULL OR b.updated_at IS NULL)""",
 ]
 
 # ─── Recherche plein texte ───

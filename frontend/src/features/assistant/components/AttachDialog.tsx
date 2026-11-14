@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { Check, FileText, Search, UploadCloud } from "lucide-react";
 import { api, errMsg } from "@/shared/api/client";
 import type { DocumentItem } from "@/features/documents/types";
-import { Dialog } from "@/features/assistant/components/Dialog";
+import { Dialog } from "@/shared/components/Dialog";
 import { STATUS_LABELS, typeLabel } from "@/shared/utils";
 
 const MAX = 10;

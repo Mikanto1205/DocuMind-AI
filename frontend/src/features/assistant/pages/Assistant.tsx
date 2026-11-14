@@ -27,11 +27,11 @@ import {
   X,
 } from "lucide-react";
 import { api, downloadBlob, errMsg } from "@/shared/api/client";
-import { ActionMenu } from "@/features/assistant/components/ActionMenu";
+import { ActionMenu } from "@/shared/components/ActionMenu";
 import { AttachDialog } from "@/features/assistant/components/AttachDialog";
 import { ContextPanel } from "@/features/assistant/components/ContextPanel";
 import { ConversationList } from "@/features/assistant/components/ConversationList";
-import { ConfirmDialog, RenameDialog } from "@/features/assistant/components/Dialog";
+import { ConfirmDialog, RenameDialog } from "@/shared/components/Dialog";
 import { Markdown } from "@/features/assistant/components/Markdown";
 import { useConversations, type ListFilters } from "@/features/assistant/hooks/useConversations";
 import type { ChatAnswer, ChatMessage, ConversationDetail, ConversationSummary } from "@/features/assistant/types";

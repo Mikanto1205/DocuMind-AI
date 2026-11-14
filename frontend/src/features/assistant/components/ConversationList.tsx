@@ -12,7 +12,7 @@ import {
   Share2,
   Trash2,
 } from "lucide-react";
-import { ActionMenu } from "@/features/assistant/components/ActionMenu";
+import { ActionMenu } from "@/shared/components/ActionMenu";
 import type { ListFilters, PeriodFilter } from "@/features/assistant/hooks/useConversations";
 import type { ConversationPage, ConversationStatus, ConversationSummary } from "@/features/assistant/types";
 import { activityLabel, fullDate } from "@/features/assistant/utils";
