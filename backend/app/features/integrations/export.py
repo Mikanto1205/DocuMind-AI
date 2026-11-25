@@ -1,14 +1,9 @@
 import logging
 
-import httpx
-
 from app.core.database import SessionLocal
-from app.core.outbound import UnsafeUrl, post_json
 from app.core.tenant_context import tenant_scope
-from app.features.audit import service as audit_service
-from app.features.documents.models import Document, ValidationEvent
-from app.features.integrations import errors as transmission_errors
-from app.features.integrations.models import Integration, IntegrationDelivery
+from app.features.documents.models import Document
+from app.features.integrations.models import Integration
 from app.features.rules.service import to_number
 
 log = logging.getLogger("documind")
@@ -50,7 +45,10 @@ def spreadsheet_safe(value):
 
 
 def push_to_integrations(doc_id: int) -> None:
-    """Webhook automatique à la validation (intégrations du MÊME tenant, avec « envoi automatique »)."""
+    """Envoi automatique à la validation : intégrations du MÊME tenant, actives, avec « envoi automatique ».
+    Même chemin que l'envoi manuel (mapping, contrôles, historique) : delivery.deliver."""
+    from app.features.integrations.delivery import DeliveryFailed, deliver
+
     db = SessionLocal()
     try:
         doc = db.get(Document, doc_id)
@@ -58,63 +56,16 @@ def push_to_integrations(doc_id: int) -> None:
             return
         tid = doc.tenant_id
         with tenant_scope(tid):
-            sent: list[str] = []
             targets = (
                 db.query(Integration)
                 .filter(Integration.tenant_id == tid, Integration.enabled.is_(True), Integration.auto_send.is_(True))
                 .all()
             )
             for integ in targets:
-                if not integ.url:
-                    continue
-                error = None
                 try:
-                    post_json(integ.url, build_payload(doc, integ.mapping))
-                    sent.append(integ.name)
-                except (httpx.HTTPError, UnsafeUrl) as exc:
-                    error = transmission_errors.technical(exc)  # sans secret ; traduit à l'affichage
-                db.add(
-                    IntegrationDelivery(
-                        tenant_id=tid,
-                        integration_id=integ.id,
-                        document_id=doc.id,
-                        auto=True,
-                        ok=error is None,
-                        error=error,
-                    )
-                )
-                if error:
-                    log.warning("Envoi automatique vers %s échoué : %s", integ.name, error)
-                    audit_service.log_action(
-                        db,
-                        None,
-                        "integration.error",
-                        "document",
-                        doc.id,
-                        {"cible": integ.name, "erreur": error[:200]},
-                        tenant_id=tid,
-                    )
-            if sent:
-                doc.status = "integre"
-                db.add(
-                    ValidationEvent(
-                        tenant_id=tid,
-                        document_id=doc.id,
-                        user_id=None,
-                        action="integration",
-                        details={"cible": ", ".join(sent), "auto": True},
-                    )
-                )
-                audit_service.log_action(
-                    db,
-                    None,
-                    "document.integrate",
-                    "document",
-                    doc.id,
-                    {"cible": ", ".join(sent), "auto": True},
-                    tenant_id=tid,
-                )
-            db.commit()
+                    deliver(db, integ, doc, None, auto=True)
+                except DeliveryFailed as exc:
+                    log.warning("Envoi automatique vers %s échoué : %s", integ.name, exc)
     except Exception:
         log.exception("Envoi automatique du document %s en échec", doc_id)
         db.rollback()

@@ -4,8 +4,10 @@ from PIL import Image, ImageDraw
 
 from app.features.audit import seal as audit_seal
 from app.features.extraction import aliases as alias_service
+from app.features.extraction.aliases import ALL
 from app.features.extraction.ocr import _prepare
-from app.features.integrations.mapping import SOURCES, TEMPLATES
+from app.features.integrations import erp_schemas
+from app.features.integrations import transform as tf
 from app.features.quality.service import same
 
 
@@ -47,9 +49,11 @@ def test_comparaison_champs():
     assert not same("montant_ttc", "1344000", "")
 
 
-def test_modeles_erp_utilisent_des_champs_connus():
-    for tpl in TEMPLATES.values():
-        assert set(tpl["mapping"].values()) <= set(SOURCES)
+def test_modeles_erp_fournis_sont_valides():
+    for spec in erp_schemas.BUILTIN.values():
+        rows = tf.normalize_rows(spec["erp"], spec["rows"]())
+        assert {r["source"] for r in rows if r["source"]} <= ALL
+        assert tf.check_rows(spec["erp"], rows, ALL) == ([], [])
 
 
 def _page(angle: float) -> Image.Image:

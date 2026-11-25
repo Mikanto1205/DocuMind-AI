@@ -4,7 +4,11 @@ import type { ChatData, ConversationDetail } from "@/features/assistant/types";
 export const answerOrigin = (d: ChatData) =>
   d.engine.startsWith("groq")
     ? "Rédigée par l'IA à partir de vos documents"
-    : "Résultat de la recherche dans vos documents (sans IA)";
+    : d.engine.startsWith("calcul")
+      ? "Calculée par DocuMind sur vos données (sans IA)"
+      : d.engine.startsWith("données")
+        ? "Lue dans les données extraites (sans IA)"
+        : "Résultat de la recherche dans vos documents (sans IA)";
 
 const DAY = 86_400_000;
 

@@ -51,40 +51,7 @@ PRESETS = {
     "crm": ["company", "reference", "date", "amount", "contact_email", "phone"],
     "webhook": [],
 }
-# Modèles indicatifs de factures fournisseur : {champ cible de l'ERP: champ extrait}.
-# À vérifier avec la documentation de VOTRE version de l'ERP avant mise en production.
-TEMPLATES = {
-    "odoo": {
-        "label": "Odoo : facture fournisseur (account.move)",
-        "note": "partner_id attend un identifiant Odoo : le fournisseur est envoyé sous forme de nom, "
-        "à résoudre côté Odoo (script ou règle d'automatisation).",
-        "mapping": {
-            "partner_id": "fournisseur",
-            "ref": "numero_facture",
-            "invoice_date": "date_emission",
-            "invoice_date_due": "echeance",
-            "amount_untaxed": "montant_ht",
-            "amount_tax": "tva",
-            "amount_total": "montant_ttc",
-            "invoice_origin": "numero_commande",
-        },
-    },
-    "dolibarr": {
-        "label": "Dolibarr : facture fournisseur",
-        "note": "socid attend l'identifiant du tiers : le nom du fournisseur est envoyé dans « fournisseur_nom » "
-        "et doit être résolu côté Dolibarr.",
-        "mapping": {
-            "fournisseur_nom": "fournisseur",
-            "ref_supplier": "numero_facture",
-            "date": "date_emission",
-            "date_echeance": "echeance",
-            "total_ht": "montant_ht",
-            "total_tva": "tva",
-            "total_ttc": "montant_ttc",
-            "multicurrency_code": "devise",
-        },
-    },
-}
+# Modèles ERP : table erp_templates (modèles fournis dans erp_schemas.BUILTIN), gérés dans « Modèles ERP ».
 ALIASES = {
     "supplier_name": "fournisseur",
     "supplier": "fournisseur",

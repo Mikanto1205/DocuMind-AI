@@ -6,6 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.orm import utcnow
@@ -30,7 +31,8 @@ def _audit(db: Session, user: User, action: str, details: dict) -> None:
 def _answer(db: Session, conv: Conversation | None, question: str, upto: int | None = None) -> dict:
     turns, previous = conversation_service.history(conv, upto)
     attached = conversation_service.attached_ids(db, conv)
-    return rag_service.answer(db, question, turns=turns, previous=previous, attached=attached)
+    recent = conversation_service.recent_ids(db, conv, upto)
+    return rag_service.answer(db, question, turns=turns, previous=previous, attached=attached, recent=recent)
 
 
 # ------------------------------------------------------------------ échanges
@@ -43,9 +45,27 @@ def ask(body: AskIn, db: DB, user: CurrentUser):
     result = _answer(db, conv, question)
     conv = conversation_service.record(db, user, conv, question, result)
     _audit(db, user, "assistant.ask", {"longueur": len(body.question), "conversation": str(conv.uuid),
+                                        "intention": result.get("intent"), "methode": result.get("method"),
                                         "sources": [s["id"] for s in result.get("sources", [])]})  # fmt: skip
     db.commit()
     return {**result, "conversation": {"id": conv.uuid, "title": conv.title}}
+
+
+@router.get("/capabilities")
+def capabilities(db: DB, user: CurrentUser):
+    """Méthodes de recherche disponibles pour l'organisation : la page l'indique sans détail technique."""
+    from app.features.assistant import embeddings as embedding_service
+    from app.features.extraction import llm_guard
+
+    tid = require_tenant()
+    vector = embedding_service.enabled(tid)
+    states = embedding_service.index_states(db, tid)["counts"] if vector else None
+    return {
+        "lexical": True,
+        "vector": vector,
+        "index": states,
+        "generation": bool(settings.GROQ_API_KEY) and llm_guard.effective_mode() != "coupe",
+    }
 
 
 @router.post("/conversations/{conversation_id}/regenerate")

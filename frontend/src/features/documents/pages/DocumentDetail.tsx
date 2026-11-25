@@ -346,6 +346,11 @@ export default function DocumentDetail() {
                       <div className="mt-2 h-1 overflow-hidden rounded-full bg-slate-100">
                         <div className={`bar-grow h-full rounded-full ${bar}`} style={{ width: `${pct}%` }} />
                       </div>
+                      {f.source_name && (
+                        <p className="mt-1 text-xs text-slate-500">
+                          Lu sur le document sous le nom « {f.source_name} » (champ harmonisé)
+                        </p>
+                      )}
                       {f.original_value && f.original_value !== (values[f.name] ?? "") && (
                         <p className="mt-1 text-xs text-slate-400" dir="auto">
                           Valeur extraite : {f.original_value}

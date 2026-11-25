@@ -99,7 +99,7 @@ export function ConversationList({
             >
               {s.label}
               {counts && (
-                <span className={`tabular-nums ${filters.status === s.key ? "text-blue-100" : "text-slate-400"}`}>
+                <span className={`tabular-nums ${filters.status === s.key ? "text-white" : "text-slate-400"}`}>
                   {counts[s.key]}
                 </span>
               )}

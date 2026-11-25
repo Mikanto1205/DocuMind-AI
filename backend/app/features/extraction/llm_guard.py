@@ -112,6 +112,10 @@ class Masker:
             self._values[token] = value
         return self._tokens[value]
 
+    def token(self, kind: str, value: str) -> str:
+        """Jeton stable pour une valeur connue (ex. champ « nom » d'un document), réutilisé partout où elle figure."""
+        return self._token(kind, value)
+
     def mask(self, text: str) -> str:
         for kind, pattern in (("IBAN", _IBAN), ("EMAIL", _EMAIL), ("TEL", _PHONE)):
             text = pattern.sub(lambda m, k=kind: self._token(k, m.group(0)), text)

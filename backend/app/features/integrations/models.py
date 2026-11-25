@@ -1,12 +1,37 @@
 import datetime as dt
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, String, Text  # type: ignore
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint  # type: ignore
 from sqlalchemy.orm import Mapped, mapped_column, relationship  # type: ignore
 
 from app.core.database import Base
 from app.core.orm import PublicId, utcnow
 from app.features.documents.models import Document
 from app.features.users.models import User
+
+
+class ErpTemplate(PublicId, Base):
+    """Modèle de correspondance réutilisable : champs standards DocuMind → champs d'un ERP.
+
+    Source unique des modèles (page « Modèles ERP »). Une intégration en copie les lignes dans son propre mapping
+    (adaptations possibles) et retient la version copiée : une modification du modèle n'écrase jamais un mapping
+    d'intégration ; elle est signalée, et l'actualisation est une action explicite.
+    rows : [{"target", "source", "type", "required", "label"}] ; builtin_key : modèle fourni (réinitialisable)."""
+
+    __tablename__ = "erp_templates"
+    __table_args__ = (UniqueConstraint("tenant_id", "name", name="ux_erp_templates_tenant_name"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    erp: Mapped[str] = mapped_column(String(20))
+    doc_type: Mapped[str] = mapped_column(String(40), default="facture")
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    rows: Mapped[list] = mapped_column(JSON, default=list)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    builtin_key: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    created_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    updated_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class Integration(PublicId, Base):
@@ -18,7 +43,24 @@ class Integration(PublicId, Base):
     url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     auto_send: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Ancien format {champ_cible: champ_source}, tenu à jour pour compatibilité ; la référence est mapping_rows
     mapping: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    mapping_rows: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    template_id: Mapped[int | None] = mapped_column(
+        ForeignKey("erp_templates.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    template_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Lignes du modèle telles que copiées (version template_version) : référence des adaptations et des écarts
+    template_snapshot: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    mapping_updated_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    mapping_updated_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Connexion ERP propre à l'intégration (Odoo : url, database, login ; Dolibarr : url) ; secret chiffré
+    config: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    secret_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_test_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_test_ok: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    last_test_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    template: Mapped[ErpTemplate | None] = relationship()
 
 
 class IntegrationDelivery(PublicId, Base):

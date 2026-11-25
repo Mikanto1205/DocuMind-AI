@@ -331,8 +331,27 @@ def history(conv: Conversation | None, upto: int | None = None) -> tuple[list[di
     return turns, previous
 
 
+DATA_KEYS = ("facts", "sources", "engine", "intent", "method", "blocks", "notices", "explain")
+
+
 def _data(result: dict) -> dict:
-    return {k: result.get(k) for k in ("facts", "sources", "engine")}
+    """Données affichées avec la réponse (relecture de l'historique) : sources, blocs, remarques, explication."""
+    return {k: result.get(k) for k in DATA_KEYS if result.get(k) is not None}
+
+
+def recent_ids(db: Session, conv: Conversation | None, upto: int | None = None) -> list[int]:
+    """Documents cités par la dernière réponse : « sa date d'échéance ? » porte sur eux."""
+    if conv is None:
+        return []
+    messages = conv.messages[:upto] if upto is not None else conv.messages
+    last = next((m for m in reversed(messages) if m.role == "ai"), None)
+    uids = [UUID(s["id"]) for s in ((last.data or {}).get("sources") or [])[:5]] if last else []
+    if not uids:
+        return []
+    found = dict(
+        db.query(Document.uuid, Document.id).filter(Document.tenant_id == conv.tenant_id, Document.uuid.in_(uids))
+    )
+    return [found[u] for u in uids if u in found]
 
 
 def _link_sources(db: Session, conv: Conversation, result: dict) -> None:

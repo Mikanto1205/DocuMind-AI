@@ -9,8 +9,8 @@ même durée : la période choisie et celle qui la précède immédiatement.
 import datetime as dt
 from collections import Counter, defaultdict
 
-from sqlalchemy import func
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy import func  # type: ignore
+from sqlalchemy.orm import Session, selectinload  # type: ignore
 
 from app.core.tenant_context import require_tenant
 from app.features.documents.models import Document

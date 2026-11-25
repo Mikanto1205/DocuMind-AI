@@ -33,6 +33,8 @@ class Document(PublicId, Base):
     source: Mapped[str] = mapped_column(String(20), default="upload")
     language: Mapped[str | None] = mapped_column(String(10), nullable=True)
     ocr_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Position du début de chaque page dans ocr_text (pages séparées par une ligne vide) : [0, 1830, …]
+    page_starts: Mapped[list | None] = mapped_column(JSON, nullable=True)
     ocr_method: Mapped[str | None] = mapped_column(String(20), nullable=True)
     ocr_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     global_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
@@ -87,6 +89,10 @@ class ExtractionField(PublicId, Base):
     confidence: Mapped[float] = mapped_column(Float, default=0.0)
     status: Mapped[str] = mapped_column(String(15), default="ok")
     bbox: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Harmonisation : nom lu sur le document avant correspondance (« total_facture ») et règle appliquée
+    # (id de field_aliases ; 0 = correspondance intégrée). None : champ extrait directement sous ce nom.
+    source_name: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    alias_rule_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     document: Mapped[Document] = relationship(back_populates="fields")
 
 

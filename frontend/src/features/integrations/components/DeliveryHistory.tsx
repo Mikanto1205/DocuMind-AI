@@ -143,6 +143,7 @@ export function DeliveryHistory({ refreshKey }: { refreshKey: number }) {
           {/* Menu Période rapide */}
           <select
             className="input w-auto py-1.5 text-sm"
+            aria-label="Période des envois"
             value={days ?? ""}
             onChange={(e) => {
               setDays(e.target.value ? Number(e.target.value) : null);

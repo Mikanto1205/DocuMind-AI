@@ -34,14 +34,14 @@ def run(doc_id: int) -> None:
             process_document(doc_id)
         except Exception:
             log.exception("Échec du job pour le document %s", doc_id)
-        if settings.EMBED_ENABLED:
-            try:
-                from app.features.assistant import embeddings as embedding_service
+        try:  # indexation vectorielle des nouveaux documents, si un fournisseur d'embeddings est configuré
+            from app.features.assistant import embeddings as embedding_service
 
+            if embedding_service.enabled(tid):
                 with SessionLocal() as db:
                     embedding_service.index_pending(db, 5)
-            except Exception as exc:
-                log.info("Indexation vectorielle ignorée : %s", exc)
+        except Exception as exc:
+            log.info("Indexation vectorielle ignorée : %s", exc)
 
 
 def enqueue(doc_id: int) -> None:

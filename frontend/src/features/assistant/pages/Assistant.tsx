@@ -27,23 +27,37 @@ import {
   X,
 } from "lucide-react";
 import { api, downloadBlob, errMsg } from "@/shared/api/client";
+import { useFetch } from "@/shared/hooks/useFetch";
 import { ActionMenu } from "@/shared/components/ActionMenu";
 import { AttachDialog } from "@/features/assistant/components/AttachDialog";
 import { ContextPanel } from "@/features/assistant/components/ContextPanel";
 import { ConversationList } from "@/features/assistant/components/ConversationList";
 import { ConfirmDialog, RenameDialog } from "@/shared/components/Dialog";
 import { Markdown } from "@/features/assistant/components/Markdown";
+import { AnswerBlocks } from "@/features/assistant/components/AnswerBlocks";
 import { useConversations, type ListFilters } from "@/features/assistant/hooks/useConversations";
-import type { ChatAnswer, ChatMessage, ConversationDetail, ConversationSummary } from "@/features/assistant/types";
+import type {
+  AssistantCapabilities,
+  ChatAnswer,
+  ChatMessage,
+  ConversationDetail,
+  ConversationSummary,
+} from "@/features/assistant/types";
 import { activityLabel, answerOrigin, conversationText, copyText, fullDate } from "@/features/assistant/utils";
 import type { Uuid } from "@/shared/types";
 import { fmtNum, typeLabel } from "@/shared/utils";
 
-const SUGGESTIONS = [
-  "Quel est le total des factures ce trimestre ?",
-  "Quelles factures n'ont pas de numéro de commande ?",
-  "Montre les bons de commande",
-  "Combien de factures ce mois ?",
+/** Exemples couvrant les six catégories de questions (l'assistant choisit seul la méthode de recherche). */
+const SUGGESTIONS: { category: string; question: string }[] = [
+  {
+    category: "Rechercher une information",
+    question: "Quelles sont les conditions de paiement prévues dans les contrats ?",
+  },
+  { category: "Trouver un document", question: "Affiche les factures émises ce mois-ci" },
+  { category: "Lire une valeur précise", question: "Quel est le montant TTC de la facture FAC-2026-001 ?" },
+  { category: "Calculer", question: "Quel est le montant total des factures impayées ?" },
+  { category: "Comparer", question: "Quels fournisseurs proposent les délais de paiement les plus longs ?" },
+  { category: "Résumer", question: "Résume le contrat joint à la conversation" },
 ];
 const ASK_TIMEOUT = 90_000;
 
@@ -107,6 +121,7 @@ export default function Assistant() {
   const [detail, setDetail] = useState<ConversationDetail | null>(null);
   const [msgs, setMsgs] = useState<ChatMessage[]>([]);
   const [loadingConv, setLoadingConv] = useState(false);
+  const caps = useFetch<AssistantCapabilities>("/assistant/capabilities");
   const [busy, setBusy] = useState<"ask" | "regenerate" | null>(null);
   const [q, setQ] = useState("");
   const shown = useRef<Uuid | null>(current); // conversation affichée : une réponse tardive d'une autre est ignorée
@@ -516,13 +531,29 @@ export default function Assistant() {
                     ce trimestre ? »).
                   </p>
                 </div>
-                <div className="flex max-w-xl flex-wrap justify-center gap-2">
+                <div className="grid w-full max-w-2xl gap-2 text-left sm:grid-cols-2 lg:grid-cols-3">
                   {SUGGESTIONS.map((s) => (
-                    <button key={s} type="button" className="chip" onClick={() => ask(s)} disabled={readOnly}>
-                      {s}
+                    <button
+                      key={s.question}
+                      type="button"
+                      className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-left transition hover:border-blue-300 hover:bg-blue-50/50 disabled:opacity-50"
+                      onClick={() => ask(s.question)}
+                      disabled={readOnly}
+                    >
+                      <span className="block text-[11px] font-semibold uppercase tracking-wide text-blue-700">
+                        {s.category}
+                      </span>
+                      <span className="text-sm text-slate-800">{s.question}</span>
                     </button>
                   ))}
                 </div>
+                {caps.data && (
+                  <p className="max-w-xl text-xs text-slate-600">
+                    {caps.data.vector
+                      ? "Recherche par mots-clés et par le sens activée : l'assistant choisit la méthode adaptée à chaque question."
+                      : "Recherche par mots-clés active. La recherche par le sens n'est pas configurée : un administrateur peut l'activer dans Qualité & conformité › Recherche vectorielle."}
+                  </p>
+                )}
               </div>
             )}
 
@@ -535,30 +566,36 @@ export default function Assistant() {
                 ) : (
                   <div key={i} className={`bubble-ai ${m.failed ? "!border-red-200 !bg-red-50" : ""}`} dir="auto">
                     {m.failed ? <p className="text-red-700">{m.text}</p> : <Markdown text={m.text} />}
-                    {m.data?.facts && (
-                      <div className="mt-2 flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700">
-                        <Calculator size={14} />
-                        {m.data.facts.count} facture(s){m.data.facts.supplier ? ` · ${m.data.facts.supplier}` : ""}
-                        {m.data.facts.period ? ` · ${m.data.facts.period}` : ""} — total TTC{" "}
-                        <b className="tabular-nums">{fmtNum(m.data.facts.total_ttc)}</b>
-                        <span className="text-emerald-600/70">(calculé exactement)</span>
-                      </div>
-                    )}
-                    {!!m.data?.sources.length && (
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        {m.data.sources.map((s) => (
-                          <Link
-                            key={`${s.id}-${s.ref}`}
-                            to={`/documents/${s.id}`}
-                            className="inline-flex max-w-full items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600 transition hover:bg-blue-50 hover:text-blue-700"
-                          >
-                            <FileText size={12} className="shrink-0" />
-                            <span className="truncate">
-                              #{s.ref} {typeLabel(s.doc_type)} · {s.filename}
-                            </span>
-                          </Link>
-                        ))}
-                      </div>
+                    {m.data?.blocks || m.data?.notices || m.data?.explain ? (
+                      <AnswerBlocks data={m.data} />
+                    ) : (
+                      <>
+                        {m.data?.facts && (
+                          <div className="mt-2 flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700">
+                            <Calculator size={14} />
+                            {m.data.facts.count} facture(s){m.data.facts.supplier ? ` · ${m.data.facts.supplier}` : ""}
+                            {m.data.facts.period ? ` · ${m.data.facts.period}` : ""} — total TTC{" "}
+                            <b className="tabular-nums">{fmtNum(m.data.facts.total_ttc)}</b>
+                            <span className="text-emerald-600/70">(calculé exactement)</span>
+                          </div>
+                        )}
+                        {!!m.data?.sources.length && (
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {m.data.sources.map((s) => (
+                              <Link
+                                key={`${s.id}-${s.ref}`}
+                                to={`/documents/${s.id}`}
+                                className="inline-flex max-w-full items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600 transition hover:bg-blue-50 hover:text-blue-700"
+                              >
+                                <FileText size={12} className="shrink-0" />
+                                <span className="truncate">
+                                  #{s.ref} {typeLabel(s.doc_type)} · {s.filename}
+                                </span>
+                              </Link>
+                            ))}
+                          </div>
+                        )}
+                      </>
                     )}
                     <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
                       {m.data && <span className="text-[11px] text-slate-400">{answerOrigin(m.data)}</span>}

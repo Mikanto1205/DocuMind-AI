@@ -19,7 +19,10 @@ _cache: dict[int, dict] = {}  # tenant_id → {"model", "sources", "aliases"}
 
 def _train(db: Session, tid: int) -> dict:
     sources = list(mapping_service.SOURCES)
-    aliases = [(a.alias, a.canonical) for a in db.query(FieldAlias).filter(FieldAlias.tenant_id == tid)]
+    aliases = [
+        (a.alias, a.canonical)
+        for a in db.query(FieldAlias).filter(FieldAlias.tenant_id == tid, FieldAlias.status == "validee")
+    ]
     aliases.extend(dict(mapping_service.ALIASES).items())
     vocab = list(sources) + [a for a, _ in aliases]
     entry = {"model": None, "sources": sources, "aliases": aliases}

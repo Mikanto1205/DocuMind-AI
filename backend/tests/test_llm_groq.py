@@ -135,3 +135,18 @@ def test_embeddings_compatibles_openai(monkeypatch):
     monkeypatch.setattr(embeddings.httpx, "post", post)
     assert embeddings._embed(["a", "b"]) == [[1.0, 0.0], [0.0, 1.0]]
     assert seen["url"] == "https://exemple.test/v1/embeddings"
+
+
+def test_modele_adopte_utilise_par_l_extraction(groq, monkeypatch):
+    """Après une adoption (configuration active du tenant), l'appel Groq part avec le modèle adopté, pas .env."""
+    from app.core.tenant_context import tenant_scope
+    from app.features.extraction import ai_config
+
+    monkeypatch.setattr(ai_config, "adopted_model", lambda tid: "modele-adopte" if tid == 7 else None)
+    calls, _ = groq(httpx.Response(200, json=OK_BODY), httpx.Response(200, json=OK_BODY))
+    with tenant_scope(7):
+        _chat()
+    with tenant_scope(8):  # autre tenant, sans adoption : modèle du serveur
+        _chat()
+    assert json.loads(calls[0].content)["model"] == "modele-adopte"
+    assert json.loads(calls[1].content)["model"] == settings.GROQ_MODEL

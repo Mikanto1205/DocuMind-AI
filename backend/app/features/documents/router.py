@@ -39,6 +39,14 @@ def _get(db: Session, doc_id: UUID) -> Document:
     return get_owned(db, Document, doc_id, "Document introuvable")
 
 
+def _reindex(tid: int, doc_id: int) -> None:
+    """Index vectoriel du document mis à jour en arrière-plan, si un fournisseur d'embeddings est configuré."""
+    from app.features.assistant import embeddings as embedding_service
+
+    if embedding_service.enabled(tid):
+        embedding_service.index_soon(tid, [doc_id])
+
+
 def _not_busy(doc: Document) -> None:
     if doc.status in BUSY:
         raise HTTPException(status_code=409, detail="Document en cours de traitement : réessayez dans un instant")
@@ -252,6 +260,8 @@ def update_fields(
     refresh_anomalies(db, doc)
     db.commit()
     db.refresh(doc)
+    if changes:  # contenu modifié : l'index vectoriel du document est mis à jour en arrière-plan
+        _reindex(tid, doc.id)
     return doc
 
 
@@ -294,6 +304,7 @@ def validate_doc(
     db.commit()
     db.refresh(doc)
     background.add_task(push_to_integrations, doc.id)
+    _reindex(tid, doc.id)
     if doc.had_corrections:
         background.add_task(reference_service.maybe_start_learning, tid)
     return doc

@@ -47,6 +47,15 @@ export default function AppLayout() {
   const loc = useLocation();
   const role = user?.role;
 
+  // Titre de l'onglet propre à chaque page (WCAG 2.4.2) : « Documents · DocuMind AI »
+  useEffect(() => {
+    const page = [...NAV]
+      .sort((a, b) => b.to.length - a.to.length)
+      .find((n) => (n.end ? loc.pathname === n.to : loc.pathname.startsWith(n.to)));
+    const detail = /^\/documents\/[^/]+/.test(loc.pathname) ? "Détail du document" : null;
+    document.title = `${detail ?? page?.label ?? "Tableau de bord"} · DocuMind AI`;
+  }, [loc.pathname]);
+
   useEffect(() => {
     if (!role || !W.includes(role)) return;
     const load = () =>
@@ -89,7 +98,11 @@ export default function AppLayout() {
             <ScanText className="text-blue-400" size={26} />
             <span className="text-lg font-bold leading-tight">DocuMind AI</span>
           </div>
-          <button className="lg:hidden" onClick={() => setOpen(false)} aria-label="Fermer le menu">
+          <button
+            className="rounded-lg p-2 hover:bg-white/10 lg:hidden"
+            onClick={() => setOpen(false)}
+            aria-label="Fermer le menu"
+          >
             <X size={20} />
           </button>
         </div>
@@ -113,7 +126,7 @@ export default function AppLayout() {
               <span className="flex-1">{label}</span>
               {badge && excCount > 0 && (
                 <span
-                  className="animate-pop rounded-full bg-red-500 px-2 py-0.5 text-[11px] font-bold text-white"
+                  className="animate-pop rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-bold text-white"
                   aria-label={`${excCount} exceptions`}
                 >
                   {excCount}
@@ -149,12 +162,21 @@ export default function AppLayout() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-slate-200 bg-white/80 px-4 py-3 backdrop-blur lg:hidden">
-          <button onClick={() => setOpen(true)} aria-label="Ouvrir le menu">
+          <button
+            onClick={() => setOpen(true)}
+            aria-label="Ouvrir le menu"
+            className="-ml-2 rounded-lg p-2 hover:bg-slate-100"
+          >
             <Menu size={22} />
           </button>
           <span className="font-bold text-slate-900">DocuMind AI</span>
           {excCount > 0 && (
-            <span className="ml-auto rounded-full bg-red-500 px-2 py-0.5 text-xs font-bold text-white">{excCount}</span>
+            <span
+              className="ml-auto rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white"
+              aria-label={`${excCount} exceptions`}
+            >
+              {excCount}
+            </span>
           )}
         </header>
         <main id="contenu" className="flex-1 p-4 sm:p-6 lg:p-8">

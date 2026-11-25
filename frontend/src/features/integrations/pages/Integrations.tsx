@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Download } from "lucide-react";
+import { Download, Plus } from "lucide-react";
 import { useAuth } from "@/features/auth/useAuth";
 import { useFetch } from "@/shared/hooks/useFetch";
 import { downloadBlob, errMsg } from "@/shared/api/client";
@@ -8,6 +8,8 @@ import type { Integration } from "@/features/integrations/types";
 import { STATUS_LABELS } from "@/shared/utils";
 import { DeliveryHistory } from "@/features/integrations/components/DeliveryHistory";
 import { IntegrationCard } from "@/features/integrations/components/IntegrationCard";
+import { IntegrationDialog } from "@/features/integrations/components/IntegrationDialog";
+import { NewIntegrationDialog } from "@/features/integrations/components/NewIntegrationDialog";
 
 export default function Integrations() {
   const { user } = useAuth();
@@ -41,6 +43,8 @@ export default function Integrations() {
   const { data: integs, reload: reloadIntegs } = useFetch<Integration[]>("/integrations");
   const [sel, setSel] = useState<string | null>(null);
   const [err, setErr] = useState("");
+  const [config, setConfig] = useState<{ id: string; tab?: "connexion" | "mapping" | "test" } | null>(null);
+  const [creating, setCreating] = useState(false);
   const [sent, setSent] = useState(0); // incrémenté après un envoi ou une configuration : rafraîchit l'historique
   const canExport = user?.role === "superviseur" || user?.role === "admin" || user?.role === "auditeur";
   const onIntegrationChange = () => {
@@ -95,7 +99,7 @@ export default function Integrations() {
               </option>
             ))}
           </select>
-          <h3 className="mb-2 mt-4 text-sm font-medium text-slate-700">Données intégrées</h3>
+          <h2 className="mb-2 mt-4 text-sm font-medium text-slate-700">Données intégrées</h2>
           <pre className="max-h-[28rem] overflow-auto rounded-lg bg-slate-900 p-4 text-xs text-emerald-300 lg:max-h-none lg:min-h-[18rem] lg:grow lg:basis-0">
             {sel
               ? payload.data
@@ -106,14 +110,15 @@ export default function Integrations() {
                 : "Choisissez un document pour voir ses données."}
           </pre>
           <p className="mt-2 text-xs text-slate-400">
-            Aperçu au format standard. L'envoi vers un système applique son mapping enregistré.
+            Aperçu au format standard DocuMind. Pour voir les données au format d'un système, ouvrez « Configurer › Test
+            de transformation ».
           </p>
         </div>
 
         <div className="space-y-4 lg:col-span-2">
           {/* 1. État du document */}
           <div className="card p-4">
-            <h3 className="mb-2 font-semibold text-slate-900">État du document</h3>
+            <h2 className="mb-2 font-semibold text-slate-900">État du document</h2>
             {current ? (
               <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
                 ✔ <bdi>{current.filename}</bdi> est prêt pour l'intégration
@@ -131,7 +136,20 @@ export default function Integrations() {
 
           {/* 2. Systèmes cibles */}
           <div className="card space-y-3 p-4">
-            <h3 className="font-semibold text-slate-900">Systèmes cibles</h3>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-semibold text-slate-900">Systèmes cibles</h2>
+              {user?.role === "admin" && (
+                <button
+                  type="button"
+                  className="btn-secondary !px-2.5 !py-1.5 text-xs"
+                  onClick={() => setCreating(true)}
+                >
+                  <Plus size={14} aria-hidden />
+                  Nouvelle connexion
+                </button>
+              )}
+            </div>
+            {integs?.length === 0 && <p className="text-sm text-slate-600">Aucune connexion configurée.</p>}
             {integs?.map((i) => (
               <IntegrationCard
                 key={i.id}
@@ -140,18 +158,20 @@ export default function Integrations() {
                 sendable={sendable}
                 canSend={user?.role === "superviseur" || user?.role === "admin"}
                 canConfig={user?.role === "admin"}
+                onConfigure={(tab) => setConfig({ id: i.id, tab })}
                 onChange={onIntegrationChange}
               />
             ))}
-            <p className="text-xs text-slate-400">
-              L'envoi externe nécessite une intégration réellement configurée (URL de l'ERP/CRM ou webhook).
+            <p className="text-xs text-slate-600">
+              Chaque connexion applique son propre mapping, basé sur un modèle de « Qualité & conformité › Modèles ERP
+              ». Aucun envoi n'est simulé : il faut une connexion réellement configurée.
             </p>
           </div>
 
           {/* 3. Export */}
           {canExport && (
             <div className="card p-4">
-              <h3 className="mb-3 font-semibold text-slate-900">Exporter les documents validés</h3>
+              <h2 className="mb-3 font-semibold text-slate-900">Exporter les documents validés</h2>
               <div className="grid grid-cols-3 gap-2">
                 {(["csv", "xlsx", "json"] as const).map((f) => (
                   <button key={f} className="btn-secondary" onClick={() => exportAll(f)}>
@@ -166,6 +186,27 @@ export default function Integrations() {
       </div>
 
       {canExport && <DeliveryHistory refreshKey={sent} />}
+
+      {creating && (
+        <NewIntegrationDialog
+          onCreated={(i) => {
+            setCreating(false);
+            onIntegrationChange();
+            setConfig({ id: i.id, tab: "connexion" });
+          }}
+          onClose={() => setCreating(false)}
+        />
+      )}
+      {config && integs?.find((i) => i.id === config.id) && (
+        <IntegrationDialog
+          integ={integs.find((i) => i.id === config.id)!}
+          docId={sel}
+          docName={current?.filename ?? null}
+          initialTab={config.tab}
+          onChanged={onIntegrationChange}
+          onClose={() => setConfig(null)}
+        />
+      )}
     </div>
   );
 }

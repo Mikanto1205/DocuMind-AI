@@ -17,14 +17,12 @@ const ALL: { key: string; label: string; roles: Role[] }[] = [
 export default function Settings() {
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
-  
+
   const tabs = ALL.filter((t) => t.roles.includes(user!.role));
-  
+
   // Initialiser avec le paramètre URL si valide, sinon premier onglet
   const initialTab = searchParams.get("tab");
-  const [tab, setTab] = useState(
-    initialTab && tabs.some((t) => t.key === initialTab) ? initialTab : tabs[0]?.key
-  );
+  const [tab, setTab] = useState(initialTab && tabs.some((t) => t.key === initialTab) ? initialTab : tabs[0]?.key);
 
   // Synchronisation si l'URL change (ex: clic sur un lien externe)
   useEffect(() => {

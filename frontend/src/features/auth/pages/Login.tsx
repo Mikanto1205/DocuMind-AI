@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { Eye, EyeOff, Lock, Mail, ScanText } from "lucide-react";
 import { DocumentScanArt } from "@/features/auth/components/DocumentScanArt";
@@ -15,6 +15,9 @@ const DEMO = import.meta.env.DEV
   : [];
 
 export default function Login() {
+  useEffect(() => {
+    document.title = "Connexion · DocuMind AI";
+  }, []);
   const { user, login } = useAuth();
   const nav = useNavigate();
   const [email, setEmail] = useState("");

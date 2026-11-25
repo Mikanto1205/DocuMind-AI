@@ -17,6 +17,8 @@ export interface Field {
   confidence: number;
   status: "ok" | "a_verifier" | "corrige";
   bbox: Bbox | null;
+  /** Nom lu sur le document avant harmonisation (ex. « total_facture » pour montant_ttc). */
+  source_name?: string | null;
 }
 
 export interface DocEvent {

@@ -1,15 +1,18 @@
 import { useState } from "react";
-import { ChevronDown, Send, Settings } from "lucide-react";
-import { api, errMsg } from "@/shared/api/client";
+import { AlertTriangle, Loader2, Send, Settings } from "lucide-react";
+import { api, errDetail } from "@/shared/api/client";
+import { fmtDate } from "@/shared/utils";
 import type { Integration } from "@/features/integrations/types";
-import { MappingEditor } from "@/features/integrations/components/MappingEditor";
 
+/** Résumé d'un système cible : état, modèle utilisé, envoi du document choisi. La configuration s'ouvre dans
+ * une fenêtre dédiée (connexion, correspondances, test). */
 export function IntegrationCard({
   integ,
   docId,
   canSend,
   canConfig,
   sendable,
+  onConfigure,
   onChange,
 }: {
   integ: Integration;
@@ -17,106 +20,107 @@ export function IntegrationCard({
   canSend: boolean;
   canConfig: boolean;
   sendable: boolean;
+  onConfigure: (tab?: "connexion" | "mapping" | "test") => void;
   onChange: () => void;
 }) {
-  const [url, setUrl] = useState(integ.url ?? "");
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [configOpen, setConfigOpen] = useState(false);
-
-  const patch = async (body: object, ok: string) => {
-    try {
-      await api.patch(`/integrations/${integ.id}`, body);
-      onChange();
-      setMsg({ ok: true, text: ok });
-    } catch (e) {
-      setMsg({ ok: false, text: errMsg(e) });
-    }
-  };
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string; details: string[] } | null>(null);
 
   const send = async () => {
+    setBusy(true);
     try {
-      await api.post(`/integrations/${integ.id}/send/${docId}`);
-      setMsg({ ok: true, text: `Envoyé vers ${integ.name}` });
+      const r = await api.post<{ erp_id?: number | string; warnings?: string[] }>(
+        `/integrations/${integ.id}/send/${docId}`,
+      );
+      const id = r.data.erp_id ? ` (identifiant dans le système : ${r.data.erp_id})` : "";
+      setMsg({ ok: true, text: `Document envoyé vers ${integ.name}${id}.`, details: r.data.warnings ?? [] });
     } catch (e) {
-      setMsg({ ok: false, text: errMsg(e) });
+      const d = errDetail(e);
+      setMsg({ ok: false, text: d.message, details: d.errors });
+    } finally {
+      setBusy(false);
     }
     onChange(); // un échec figure aussi dans l'historique des envois
   };
 
+  const status = !integ.configured
+    ? ["Non configurée", "bg-slate-100 text-slate-700"]
+    : integ.enabled
+      ? ["Active", "bg-emerald-100 text-emerald-800"]
+      : ["Configurée, inactive", "bg-amber-100 text-amber-900"];
+
   return (
-    <div className="card-hover rounded-lg border border-slate-200 p-3 transition hover:border-blue-200">
-      <div className="flex items-center justify-between">
-        <p className="font-medium text-slate-900">{integ.name}</p>
-        <span
-          className={`rounded-full px-2 py-0.5 text-xs ${
-            integ.enabled ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-500"
-          }`}
-        >
-          {integ.enabled ? "Configurée" : "Non configurée"}
-        </span>
+    <div className="rounded-xl border border-slate-200 p-3 transition hover:border-blue-200">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="truncate font-medium text-slate-900">{integ.name}</p>
+          <p className="text-xs text-slate-600">{integ.kind_label}</p>
+        </div>
+        <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${status[1]}`}>{status[0]}</span>
       </div>
-      {integ.enabled && integ.auto_send && <p className="mt-1 text-xs text-slate-500">Envoi automatique activé</p>}
-      {canSend && (
-        <button className="btn-primary mt-2 w-full" disabled={!sendable || !docId || !integ.enabled} onClick={send}>
-          <Send size={16} /> Envoyer vers {integ.name}
-        </button>
-      )}
-      {canConfig && (
-        <button
-          type="button"
-          className="btn-secondary mt-2 w-full"
-          aria-expanded={configOpen}
-          onClick={() => setConfigOpen((open) => !open)}
-        >
-          <Settings size={15} />
-          Configurer
-          <ChevronDown size={15} className={`transition-transform ${configOpen ? "rotate-180" : ""}`} />
-        </button>
-      )}
-      {/* Replié sans être démonté : une correspondance en cours de saisie n'est pas perdue */}
-      {canConfig && (
-        <div hidden={!configOpen}>
-          <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-            <input
-              className="input"
-              placeholder="https://erp.exemple.com/api/documents"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-            />
+      <p className="mt-2 text-xs text-slate-600">
+        {integ.template ? (
+          <>
+            Modèle : <span className="font-medium text-slate-800">{integ.template.name}</span> · {integ.mapping_count}{" "}
+            correspondance(s){integ.mapping_updated_at ? ` · modifié le ${fmtDate(integ.mapping_updated_at)}` : ""}
+          </>
+        ) : integ.mapping_count ? (
+          `Correspondances propres (${integ.mapping_count}), sans modèle associé`
+        ) : integ.erp === "generique" ? (
+          "Aucun mapping : envoi au format standard DocuMind"
+        ) : (
+          "Aucun mapping : à configurer avant tout envoi"
+        )}
+      </p>
+      {integ.outdated && (
+        <p className="mt-1.5 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2 py-1.5 text-xs text-amber-900">
+          <AlertTriangle size={14} className="mt-px shrink-0" aria-hidden />
+          Le modèle a été modifié depuis la dernière synchronisation.
+          {canConfig && (
             <button
-              className="btn-secondary"
-              onClick={() => patch({ url, enabled: !!url }, "Configuration enregistrée")}
+              type="button"
+              className="ml-auto shrink-0 font-medium underline"
+              onClick={() => onConfigure("mapping")}
             >
-              {integ.enabled ? "Mettre à jour" : "Activer"}
+              Voir
             </button>
-            {integ.enabled && (
-              <button
-                className="btn-secondary"
-                onClick={() => patch({ enabled: false, auto_send: false }, "Désactivée")}
-              >
-                Désactiver
-              </button>
-            )}
-          </div>
-          {integ.enabled && (
-            <label className="mt-2 flex items-center gap-2 text-xs text-slate-600">
-              <input
-                type="checkbox"
-                checked={integ.auto_send}
-                onChange={(e) =>
-                  patch(
-                    { auto_send: e.target.checked },
-                    e.target.checked ? "Envoi automatique activé" : "Envoi automatique désactivé",
-                  )
-                }
-              />
-              Envoyer automatiquement chaque document validé (webhook)
-            </label>
           )}
-          <MappingEditor integ={integ} onSaved={onChange} />
+        </p>
+      )}
+      {integ.enabled && integ.auto_send && <p className="mt-1 text-xs text-slate-600">Envoi automatique activé</p>}
+      <div className="mt-2 flex flex-wrap gap-2">
+        {canSend && (
+          <button
+            className="btn-primary flex-1"
+            disabled={busy || !sendable || !docId || !integ.enabled}
+            onClick={send}
+          >
+            {busy ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Send size={16} aria-hidden />}
+            Envoyer
+          </button>
+        )}
+        {canConfig && (
+          <button type="button" className="btn-secondary" onClick={() => onConfigure()}>
+            <Settings size={15} aria-hidden />
+            Configurer
+          </button>
+        )}
+      </div>
+      {msg && (
+        <div
+          role={msg.ok ? "status" : "alert"}
+          className={`mt-2 rounded-lg px-2.5 py-1.5 text-xs ${msg.ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-800"}`}
+        >
+          <p>{msg.text}</p>
+          {msg.details.length > 0 && (
+            <ul className="mt-1 list-inside list-disc">
+              {msg.details.map((d) => (
+                <li key={d}>{d}</li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
-      {msg && <p className={`mt-2 text-xs ${msg.ok ? "text-emerald-600" : "text-red-600"}`}>{msg.text}</p>}
     </div>
   );
 }

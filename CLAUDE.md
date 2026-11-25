@@ -52,7 +52,7 @@ Backend (`backend/app/`):
 Frontend (`frontend/src/`):
 - `app/` — `App.tsx` (routes), `AppLayout.tsx`, `ProtectedRoute.tsx`; `main.tsx` is the Vite entry.
 - `shared/` — `api/client.ts` (axios, JWT from `localStorage`, auto-logout on 401), `hooks/useFetch.ts`, generic `components/` (badges, StatCard, ProgressBar, `LimitPicker`, `TableLimits`: the row-count and period menu above every table), `utils.ts` (labels, formatting), `types.ts` (`Uuid`, `Role`).
-- `features/<feature>/` — `pages/`, `components/`, `hooks/`, `types.ts`. Features: `auth` (`AuthProvider`, `useAuth`), `dashboard`, `documents`, `anomalies`, `exceptions`, `integrations`, `bank`, `insights`, `quality`, `assistant`, `settings`.
+- `features/<feature>/` — `pages/`, `components/`, `hooks/`, `types.ts`. Features: `auth` (`AuthProvider`, `useAuth`), `dashboard`, `documents`, `anomalies`, `exceptions`, `integrations`, `bank`, `insights`, `quality`, `assistant`, `settings`, `rules` (components only, no page: `RulesManager` is mounted by `settings/components/RulesTab.tsx`).
 - Imports are absolute through the `@/` alias (`tsconfig.json` paths + `vite.config.ts`), never `../`. ESLint (`eslint.config.js`: typescript-eslint, react-hooks, react-refresh, `consistent-type-imports`) and Prettier (`.prettierrc.json`, width 120) must pass with zero warnings; a file exports either components or hooks/constants, not both (fast refresh).
 
 ## Configuration
@@ -63,7 +63,7 @@ Frontend (`frontend/src/`):
 
 **Startup (`app/main.py` lifespan)**: `Base.metadata.create_all` → `migrate.run()` → `seed()` (demo tenant/users/rules) → recover reference evaluations and re-enqueue documents stuck in `uploaded`/`processing` → start inbox/IMAP ingestion, and periodic audit sealing. All routers (`app/routers.py`) are mounted under `/api`.
 
-**Schema migrations**: there is no Alembic. `app/core/migrate.py` is a list of idempotent raw SQL statements (`ADD COLUMN IF NOT EXISTS`, `CREATE TABLE IF NOT EXISTS`…) run at every startup. When adding a column to an existing model, add it to the feature's `models.py` **and** append an idempotent `ALTER TABLE` to `migrate.py`; a new model must also be imported in `app/db_models.py`.
+**Schema migrations**: Alembic is not used (`backend/alembic/` is unused scaffolding with no versions; do not add revisions there). `app/core/migrate.py` is a list of idempotent raw SQL statements (`ADD COLUMN IF NOT EXISTS`, `CREATE TABLE IF NOT EXISTS`…) run at every startup. When adding a column to an existing model, add it to the feature's `models.py` **and** append an idempotent `ALTER TABLE` to `migrate.py`; a new model must also be imported in `app/db_models.py`.
 
 **Public identifiers**: the API, URLs, exports, webhooks and the JWT `sub` only use UUIDs. Exposed models inherit `core.orm.PublicId` (`uuid` column; tables listed in `migrate.PUBLIC_ID_TABLES`, filled by `gen_random_uuid()`), response schemas map `id` from `uuid` (`core.schemas.PublicUuid`, `validation_alias`) and related ids through `*_uuid` model properties; routes take `UUID` path params and load rows with `core.deps.get_owned(db, Model, uid)` (tenant-scoped, 404). The integer `id` stays the internal key (foreign keys, job/Kafka queues) and is never exposed. Exception: `audit_logs` and `audit_seals` keep their integer ids, which are part of the signed hash chain and Merkle seals. The assistant cites sources as `[#1]…` (`ref`) because an LLM cannot be trusted to copy UUIDs.
 
@@ -72,6 +72,8 @@ Frontend (`frontend/src/`):
 Background threads (job worker, inbox/IMAP ingestion, auto-push to integrations, reference runs, Kafka worker) have **no request context**: wrap work in `tenant_scope(doc.tenant_id)` and pass `tenant_id=` to `log_action`. Never fall back to "the first active tenant" — `log_action` raises if the tenant is unknown, and unattended ingestion uses `default_tenant_id()` (`DEFAULT_TENANT_SLUG`). Per-tenant caches: `extraction/aliases`, `integrations/ml_mapping`; fraud models are one file per tenant (`anomalies/fraud_ml.model_path`) with an HMAC `.sig` checked before `joblib.load`.
 
 **Security helpers**: outbound calls to user-supplied URLs go through `core/outbound.py` (`check_url`/`post_json`, SSRF guard). File storage (`core/storage.py`) always encrypts with Fernet before writing to disk or S3; use `delete_file` for removal. CSV/XLSX exports pass values through `integrations/export.spreadsheet_safe`. Rule regexes are validated by `rules/schemas.check_rule_regex` (length, compile, nested quantifiers).
+
+**Business rules**: `rules/service` holds the rule engine (`check_rule`, `evaluate`, `REQUIRED`, operators per field kind) used by the pipeline; `rules/manage` is the management layer behind `/rules` (status/diagnosis, field catalog, history read from `rule.*` audit actions, `POST /rules/test` simulation). Keep the check logic in `service` so documents and the simulator agree.
 
 **Document pipeline** (`features/extraction/pipeline.py: process_document`): upload → `extraction/jobs.enqueue` (Kafka topic `documind.process` consumed by `worker.py` when `KAFKA_ENABLED` and the broker acks; otherwise a local `ThreadPoolExecutor` of `JOB_WORKERS` threads). Both paths go through `jobs.run`, which skips documents no longer in `uploaded`/`processing` (replayed messages) → stages tracked in `Document.stage`:
 1. `ocr` — `extraction/ocr.extract_text` returns text, method, OCR confidence and word boxes (each word carries its Tesseract confidence `c`; native PDF words get 100). Orientation is fixed by Tesseract OSD (`PREPROCESS_ROTATE`, on by default), skew by `_best_angle` (ignores dark columns/photos), and when `ara` is installed a page without a mostly-Arabic line is re-read in Latin languages only (`_has_arabic_line`: Arabic on dark backgrounds reversed digits).
@@ -99,4 +101,4 @@ The Assistant page (`assistant/service`) finds documents by keywords. Groq has n
 
 ## Repo hygiene
 
-Old manual backups (`*.bak_*`, `*.casse_*`) and the pre-refactor snapshot (`_archives/avant_refonte_20261030.zip`) live in `_archives/`; they are not live code. `storage/uploads/` holds (encrypted) uploaded documents. The security audit report is `docs/RAPPORT_AUDIT_SECURITE.pdf`.
+Old manual backups (`*.bak_*`, `*.casse_*`, `_archives/backend_bak/`), the pre-refactor snapshot (`_archives/avant_refonte_20261030.zip`) and the root `_sauvegarde_avant_audit_*.zip` are not live code; ignore them when searching. `storage/uploads/` holds (encrypted) uploaded documents. The security audit report is `docs/RAPPORT_AUDIT_SECURITE.pdf`.

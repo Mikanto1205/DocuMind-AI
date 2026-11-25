@@ -41,6 +41,37 @@ body {
   left: 8px;
 }
 
+/* Contraste du texte (WCAG 2.2 AA, 4,5:1 pour le texte courant), mesuré page par page :
+   sur fond clair, le gris slate-400 (2,6:1), le vert emerald-600 (3,7:1) et l'orange amber-600 (3,2:1)
+   sont remplacés par la teinte suivante, lisible (≥ 4,5:1). Les fonds sombres (barre latérale, bandeaux,
+   visionneuse JSON) gardent leurs couleurs, déjà contrastées. Au survol, la couleur prévue par le
+   composant (hover:…) reprend la main. */
+:where(.text-slate-400):not(:hover, :where([class*="bg-navy"], [class*="bg-slate-9"], [class*="bg-gradient"]) *) {
+  color: oklch(0.554 0.046 257.417); /* slate-500 */
+}
+:where(.text-emerald-600):not(:hover, :where([class*="bg-navy"], [class*="bg-slate-9"], [class*="bg-gradient"]) *) {
+  color: oklch(0.508 0.118 165.612); /* emerald-700 */
+}
+:where(.text-amber-600):not(:hover, :where([class*="bg-navy"], [class*="bg-slate-9"], [class*="bg-gradient"]) *) {
+  color: oklch(0.555 0.163 48.998); /* amber-700 */
+}
+/* Gris secondaire sur pastille gris clair (4,3:1) : une teinte plus foncée (≥ 4,5:1) */
+.bg-slate-100.text-slate-500,
+.bg-slate-100 .text-slate-500 {
+  color: oklch(0.446 0.043 257.281); /* slate-600 */
+}
+::placeholder {
+  color: oklch(0.554 0.046 257.417); /* slate-500 : indication lisible */
+  opacity: 1;
+}
+
+/* Mouvements réduits : animations et défilements doux désactivés si le système le demande */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
 /* ───────── Keyframes ───────── */
 @keyframes rise {
   from {

@@ -210,6 +210,58 @@ STATEMENTS = [
                  MAX(ts::timestamptz) AS last_ts
           FROM audit_logs WHERE entity = 'rule' AND action LIKE 'rule.%' GROUP BY tenant_id, entity_id) a
     WHERE a.tenant_id = b.tenant_id AND a.entity_id = b.id AND (b.created_at IS NULL OR b.updated_at IS NULL)""",
+    # ─── Évaluations : version du prompt évaluée et décision d'adoption (table ai_configurations : create_all) ───
+    "ALTER TABLE reference_runs ADD COLUMN IF NOT EXISTS prompt_version VARCHAR(20)",
+    "ALTER TABLE reference_runs ADD COLUMN IF NOT EXISTS decision VARCHAR(10)",
+    "ALTER TABLE reference_runs ADD COLUMN IF NOT EXISTS decided_by INTEGER",
+    "ALTER TABLE reference_runs ADD COLUMN IF NOT EXISTS decided_at TIMESTAMPTZ",
+    "ALTER TABLE reference_runs ADD COLUMN IF NOT EXISTS decision_note TEXT",
+    # ─── Harmonisation des champs : statut, traçabilité des décisions, origine des champs harmonisés ───
+    "ALTER TABLE field_aliases ADD COLUMN IF NOT EXISTS status VARCHAR(12) NOT NULL DEFAULT 'validee'",
+    "ALTER TABLE field_aliases ADD COLUMN IF NOT EXISTS source VARCHAR(12) NOT NULL DEFAULT 'manuel'",
+    "ALTER TABLE field_aliases ADD COLUMN IF NOT EXISTS doc_type VARCHAR(40)",
+    "ALTER TABLE field_aliases ADD COLUMN IF NOT EXISTS confidence DOUBLE PRECISION",
+    "ALTER TABLE field_aliases ADD COLUMN IF NOT EXISTS occurrences INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE field_aliases ADD COLUMN IF NOT EXISTS created_by INTEGER",
+    "ALTER TABLE field_aliases ADD COLUMN IF NOT EXISTS decided_by INTEGER",
+    "ALTER TABLE field_aliases ADD COLUMN IF NOT EXISTS decided_at TIMESTAMPTZ",
+    "ALTER TABLE field_aliases ADD COLUMN IF NOT EXISTS note TEXT",
+    "ALTER TABLE field_aliases ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ",
+    "CREATE INDEX IF NOT EXISTS ix_field_aliases_status ON field_aliases (status)",
+    "ALTER TABLE extraction_fields ADD COLUMN IF NOT EXISTS source_name VARCHAR(80)",
+    "ALTER TABLE extraction_fields ADD COLUMN IF NOT EXISTS alias_rule_id INTEGER",
+    "CREATE INDEX IF NOT EXISTS ix_extraction_fields_alias_rule_id ON extraction_fields (alias_rule_id)",
+    # ─── Modèles ERP (table erp_templates : create_all) et mapping propre à chaque intégration ───
+    "ALTER TABLE integrations ADD COLUMN IF NOT EXISTS mapping_rows JSON",
+    "ALTER TABLE integrations ADD COLUMN IF NOT EXISTS template_id INTEGER "
+    "REFERENCES erp_templates(id) ON DELETE SET NULL",
+    "ALTER TABLE integrations ADD COLUMN IF NOT EXISTS template_version INTEGER",
+    "ALTER TABLE integrations ADD COLUMN IF NOT EXISTS template_snapshot JSON",
+    # ─── Assistant : repères de page des documents et des fragments (table document_index_states : create_all) ───
+    "ALTER TABLE documents ADD COLUMN IF NOT EXISTS page_starts JSON",
+    "ALTER TABLE document_chunks ADD COLUMN IF NOT EXISTS page INTEGER",
+    "ALTER TABLE document_chunks ADD COLUMN IF NOT EXISTS start_offset INTEGER",
+    "ALTER TABLE integrations ADD COLUMN IF NOT EXISTS mapping_updated_at TIMESTAMPTZ",
+    "ALTER TABLE integrations ADD COLUMN IF NOT EXISTS mapping_updated_by INTEGER",
+    "ALTER TABLE integrations ADD COLUMN IF NOT EXISTS config JSON",
+    "ALTER TABLE integrations ADD COLUMN IF NOT EXISTS secret_enc TEXT",
+    "ALTER TABLE integrations ADD COLUMN IF NOT EXISTS last_test_at TIMESTAMPTZ",
+    "ALTER TABLE integrations ADD COLUMN IF NOT EXISTS last_test_ok BOOLEAN",
+    "ALTER TABLE integrations ADD COLUMN IF NOT EXISTS last_test_error TEXT",
+    "CREATE INDEX IF NOT EXISTS ix_integrations_template_id ON integrations (template_id)",
+    # Anciens mappings {cible: source} repris en lignes (type déduit du champ source), sans rien effacer ;
+    # aucune ligne n'est marquée obligatoire : rien ne change pour les envois existants
+    """UPDATE integrations SET mapping_rows = (
+        SELECT json_agg(json_build_object(
+            'target', m.key, 'source', m.value, 'required', false, 'label', '',
+            'type', CASE
+                WHEN m.value IN ('montant_ht', 'tva', 'montant_ttc', 'montant', 'quantite', 'prix_unitaire',
+                                 'solde_initial', 'solde_final', 'total_debits', 'total_credits') THEN 'nombre'
+                WHEN m.value IN ('date_emission', 'date', 'echeance', 'date_debut', 'date_fin') THEN 'date'
+                WHEN m.value = 'devise' THEN 'devise'
+                ELSE 'texte' END) ORDER BY m.key)
+        FROM json_each_text(integrations.mapping) AS m WHERE m.value IS NOT NULL AND m.value <> '')
+    WHERE mapping IS NOT NULL AND mapping_rows IS NULL""",
 ]
 
 # ─── Recherche plein texte ───
@@ -295,3 +347,40 @@ def run() -> None:
         for name, sql in AUDIT_TRIGGERS.items():
             if name not in existing:
                 conn.execute(text(sql))
+
+
+# ─── Migrations réversibles ───
+# Les tables récentes sont créées par create_all (models.py) puis complétées ci-dessus ; leur retour arrière est
+# décrit ici et s'exécute à la demande :  python -m app.core.migrate rollback <nom>
+# Un retour arrière supprime la structure ET son contenu : à réserver à l'annulation d'une version.
+ROLLBACKS = {
+    "assistant_hybride": [
+        # États d'indexation et repères de page : supprimés sans toucher aux documents ni aux fragments
+        "DROP TABLE IF EXISTS document_index_states",
+        "ALTER TABLE document_chunks DROP COLUMN IF EXISTS page",
+        "ALTER TABLE document_chunks DROP COLUMN IF EXISTS start_offset",
+        "ALTER TABLE documents DROP COLUMN IF EXISTS page_starts",
+    ],
+    "finetune_exports": [
+        # Historique des exports de fine-tuning ; les fichiers chiffrés éventuels restent à purger du stockage
+        "DROP TABLE IF EXISTS finetune_exports",
+    ],
+}
+
+
+def rollback(name: str) -> None:
+    if name not in ROLLBACKS:
+        raise SystemExit(f"Migration inconnue : {name} (disponibles : {', '.join(ROLLBACKS)})")
+    with engine.begin() as conn:
+        for sql in ROLLBACKS[name]:
+            conn.execute(text(sql))
+    log.warning("Migration « %s » annulée", name)
+
+
+if __name__ == "__main__":
+    import sys
+
+    if len(sys.argv) == 3 and sys.argv[1] == "rollback":
+        rollback(sys.argv[2])
+    else:
+        raise SystemExit("Usage : python -m app.core.migrate rollback <nom>")

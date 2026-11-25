@@ -149,12 +149,12 @@ export default function Dashboard() {
 
       {/* --- GRAPHIQUE D'ÉVOLUTION --- */}
       <div className="card p-6 flex flex-col">
-        <h3 className="mb-6 font-semibold text-slate-900">
+        <h2 className="mb-6 font-semibold text-slate-900">
           Évolution du traitement{" "}
           <span className="text-sm font-normal text-slate-500">
             ({days} dernier{days > 1 ? "s" : ""} jour{days > 1 ? "s" : ""})
           </span>
-        </h3>
+        </h2>
 
         <div className="w-full h-[400px]">
           <ResponsiveContainer width="100%" height="100%">
@@ -229,7 +229,7 @@ export default function Dashboard() {
       {/* --- DÉTAIL PAR TYPE (avec barres de progression) --- */}
       <div className="card p-5">
         <div className="flex items-center justify-between mb-6">
-          <h3 className="font-semibold text-slate-900">Détail des documents par type</h3>
+          <h2 className="font-semibold text-slate-900">Détail des documents par type</h2>
           <p className="text-sm text-slate-500">
             Total : <span className="font-bold text-slate-900">{pieTotal}</span> documents
           </p>

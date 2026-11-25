@@ -149,3 +149,30 @@ export function parseAmount(v?: string | null): number | null {
   const n = Number(s);
   return Number.isFinite(n) ? n : null;
 }
+
+/** Taille réelle du fichier déposé (octets enregistrés à l'import), en Ko ou Mo ; « Non disponible » sinon. */
+export function fileSizeLabel(bytes: number | null | undefined): string {
+  if (bytes == null || !Number.isFinite(bytes) || bytes <= 0) return "Non disponible";
+  const fmt = (n: number, digits: number) => n.toLocaleString("fr-FR", { maximumFractionDigits: digits });
+  if (bytes < 1024 * 1024) {
+    const ko = bytes / 1024;
+    return `${fmt(ko, ko < 10 ? 1 : 0)} Ko`;
+  }
+  const mo = bytes / (1024 * 1024);
+  return `${fmt(mo, mo < 10 ? 2 : 1)} Mo`;
+}
+
+const MIME_FORMATS: Record<string, string> = {
+  "application/pdf": "PDF",
+  "image/png": "PNG",
+  "image/jpeg": "JPG",
+  "image/tiff": "TIFF",
+  "image/webp": "WEBP",
+};
+
+/** Format du fichier d'après son extension réelle (JPEG affiché JPG), sinon son type MIME ; « Non disponible » sinon. */
+export function fileFormat(filename: string | null | undefined, mime?: string | null): string {
+  const ext = /\.([a-z0-9]{2,5})$/i.exec(filename ?? "")?.[1]?.toUpperCase();
+  if (ext) return ext === "JPEG" ? "JPG" : ext === "TIF" ? "TIFF" : ext;
+  return (mime && MIME_FORMATS[mime]) || "Non disponible";
+}

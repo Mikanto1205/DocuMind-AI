@@ -14,6 +14,7 @@ from app.core.database import SessionLocal
 from app.core.orm import utcnow
 from app.core.tenant_context import require_tenant, tenant_scope
 from app.features.documents.models import Document
+from app.features.extraction import ai_config
 from app.features.extraction.doctypes import EXTRA_TYPES
 from app.features.extraction.heuristics import heuristic_extract
 from app.features.extraction.llm import extract_with_llm
@@ -94,6 +95,14 @@ def add_case(db: Session, doc: Document, user_id: int | None) -> ReferenceCase:
         raise ValueError("Document d'un autre tenant")
     if db.query(ReferenceCase).filter(ReferenceCase.tenant_id == tid, ReferenceCase.document_id == doc.id).first():
         raise ValueError("Ce document est déjà dans le jeu de référence")
+    twin = (
+        db.query(ReferenceCase.name)
+        .join(Document, Document.id == ReferenceCase.document_id)
+        .filter(ReferenceCase.tenant_id == tid, Document.sha256 == doc.sha256)
+        .first()
+    )
+    if twin:
+        raise ValueError(f"Un document identique (même fichier) est déjà dans le jeu de référence : « {twin[0]} »")
     expected = {
         f.name: f.value.strip() for f in doc.fields if f.value and f.value.strip() and f.status in ("ok", "corrige")
     }
@@ -120,7 +129,8 @@ def start_run(db: Session, mode: str, model: str | None, user_id: int | None) ->
     run = ReferenceRun(
         tenant_id=tid,
         mode=mode,
-        model=(model or settings.GROQ_MODEL) if mode in LLM_MODES else None,
+        model=(model or ai_config.active_model(tid)) if mode in LLM_MODES else None,
+        prompt_version=ai_config.prompt_version() if mode in LLM_MODES else None,
         created_by=user_id,
     )
     db.add(run)

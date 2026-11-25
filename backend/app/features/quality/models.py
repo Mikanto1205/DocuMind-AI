@@ -49,3 +49,42 @@ class ReferenceRun(PublicId, Base):
     created_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
     started_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     finished_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Version du prompt évaluée (empreinte, modes avec IA) ; décision humaine d'adoption ou de refus
+    prompt_version: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    decision: Mapped[str | None] = mapped_column(String(10), nullable=True)  # adoptee | refusee
+    decided_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    decided_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decision_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class FinetuneExport(PublicId, Base):
+    """Export d'un jeu de données de fine-tuning (historique, page « Export fine-tuning »).
+
+    Les corrections ne sont PAS recopiées ici : elles restent dans extraction_fields / validation_events. On ne
+    conserve que les critères, les compteurs, le fichier généré (chiffré, durée limitée) et la provenance des
+    lignes (identifiants publics des documents et noms des champs corrigés : aucune valeur, aucune donnée
+    personnelle)."""
+
+    __tablename__ = "finetune_exports"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    created_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    criteria: Mapped[dict] = mapped_column(JSON, default=dict)
+    format: Mapped[str] = mapped_column(String(30))
+    target: Mapped[str] = mapped_column(String(30))
+    status: Mapped[str] = mapped_column(String(12))  # « termine » ou « echec »
+    selected: Mapped[int] = mapped_column(Integer, default=0)
+    conforming: Mapped[int] = mapped_column(Integer, default=0)
+    nonconforming_included: Mapped[int] = mapped_column(Integer, default=0)
+    exported: Mapped[int] = mapped_column(Integer, default=0)
+    excluded: Mapped[dict] = mapped_column(JSON, default=dict)  # motif → nombre d'exemples écartés
+    manifest: Mapped[list] = mapped_column(JSON, default=list)  # provenance de chaque ligne, sans valeur
+    filename: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    file_ref: Mapped[str | None] = mapped_column(String(500), nullable=True)  # fichier chiffré (storage)
+    file_size: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    expires_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    downloads: Mapped[int] = mapped_column(Integer, default=0)
+    last_download_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)

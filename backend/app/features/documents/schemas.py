@@ -16,6 +16,7 @@ class FieldOut(ORM):
     confidence: float
     status: str
     bbox: dict | None = None
+    source_name: str | None = None  # nom lu sur le document avant harmonisation (« total_facture »)
 
 
 class FieldUpdate(BaseModel):

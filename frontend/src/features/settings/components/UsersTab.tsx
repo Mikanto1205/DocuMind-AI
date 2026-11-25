@@ -188,7 +188,7 @@ export default function UsersTab() {
 
       {edit ? (
         <form onSubmit={saveEdit} className="card space-y-3 p-4">
-          <h3 className="font-semibold text-slate-900">Modifier l'utilisateur</h3>
+          <h2 className="font-semibold text-slate-900">Modifier l'utilisateur</h2>
           <p className="text-xs text-slate-500">
             Pour corriger les informations de la même personne. Pour quelqu'un d'autre, créez un nouveau compte :
             l'historique doit rester attribué à la bonne personne.
@@ -236,43 +236,56 @@ export default function UsersTab() {
         </form>
       ) : (
         <form onSubmit={create} className="card space-y-3 p-4">
-          <h3 className="font-semibold text-slate-900">Nouvel utilisateur</h3>
-          <input
-            className="input"
-            placeholder="Nom complet"
-            required
-            value={form.full_name}
-            onChange={(e) => setForm({ ...form, full_name: e.target.value })}
-          />
-          <input
-            className="input"
-            type="email"
-            placeholder="E-mail"
-            required
-            value={form.email}
-            onChange={(e) => setForm({ ...form, email: e.target.value })}
-          />
-          <input
-            className="input"
-            type="password"
-            placeholder="Mot de passe (12 car. min., 3 types)"
-            minLength={12}
-            maxLength={72}
-            required
-            value={form.password}
-            onChange={(e) => setForm({ ...form, password: e.target.value })}
-          />
-          <select
-            className="input"
-            value={form.role}
-            onChange={(e) => setForm({ ...form, role: e.target.value as Role })}
-          >
-            {Object.entries(ROLE_LABELS).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
-            ))}
-          </select>
+          <h2 className="font-semibold text-slate-900">Nouvel utilisateur</h2>
+          <label className="block text-sm font-medium text-slate-700">
+            Nom complet
+            <input
+              className="input mt-1"
+              autoComplete="name"
+              required
+              value={form.full_name}
+              onChange={(e) => setForm({ ...form, full_name: e.target.value })}
+            />
+          </label>
+          <label className="block text-sm font-medium text-slate-700">
+            E-mail
+            <input
+              className="input mt-1"
+              type="email"
+              autoComplete="email"
+              required
+              value={form.email}
+              onChange={(e) => setForm({ ...form, email: e.target.value })}
+            />
+          </label>
+          <label className="block text-sm font-medium text-slate-700">
+            Mot de passe
+            <span className="ml-1 font-normal text-slate-500">(12 caractères minimum, 3 types)</span>
+            <input
+              className="input mt-1"
+              type="password"
+              autoComplete="new-password"
+              minLength={12}
+              maxLength={72}
+              required
+              value={form.password}
+              onChange={(e) => setForm({ ...form, password: e.target.value })}
+            />
+          </label>
+          <label className="block text-sm font-medium text-slate-700">
+            Rôle
+            <select
+              className="input mt-1"
+              value={form.role}
+              onChange={(e) => setForm({ ...form, role: e.target.value as Role })}
+            >
+              {Object.entries(ROLE_LABELS).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
           <button className="btn-primary w-full">Créer</button>
           {msg && <p className={`text-xs ${msg.ok ? "text-emerald-600" : "text-red-600"}`}>{msg.text}</p>}
         </form>

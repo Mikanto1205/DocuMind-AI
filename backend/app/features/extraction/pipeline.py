@@ -1,3 +1,4 @@
+import bisect
 import logging
 import re
 import time
@@ -8,6 +9,8 @@ from app.core.database import SessionLocal
 from app.features.anomalies.service import refresh_anomalies
 from app.features.audit import service as audit_service
 from app.features.documents.models import Document, ExtractionField, ValidationEvent
+from app.features.extraction import ai_config
+from app.features.extraction import aliases as alias_service
 from app.features.extraction.classification import field_name, has_type_evidence
 from app.features.extraction.doctypes import EXTRA_TYPES
 from app.features.extraction.heuristics import FR_MONTHS, heuristic_extract
@@ -353,6 +356,34 @@ def _build_fields(
     return out
 
 
+def page_starts(text: str, words: list[dict]) -> list[int] | None:
+    """Début de chaque page dans le texte (pages séparées par une ligne vide, dans l'ordre) : position du premier mot
+    localisé de chaque page, cherché après la page précédente. None si une page n'est pas repérable."""
+    firsts: dict[int, str] = {}
+    for w in words:
+        p, t = w.get("p"), (w.get("t") or "").strip()
+        if p and t and p not in firsts:
+            firsts[p] = t
+    if not firsts:
+        return None
+    starts, pos = [0], 0
+    for p in sorted(firsts)[1:]:
+        found = text.find(firsts[p], pos + 1)
+        if found < 0:
+            return None
+        starts.append(found)
+        pos = found
+    return starts
+
+
+def page_of(starts: list[int] | None, offset: int | None) -> int | None:
+    """Numéro de page (1…n) d'une position du texte ; None sans repère."""
+    if not starts or offset is None or offset < 0:
+        return None
+
+    return bisect.bisect_right(starts, offset)
+
+
 def reading_confidence(fields) -> float | None:
     """Confiance de lecture du document : moyenne des confiances des champs lus.
 
@@ -416,7 +447,7 @@ def process_document(doc_id: int) -> None:
         # 2) IA
         _set_stage(db, doc_id, "ia", tid)
         heur = heuristic_extract(text)
-        engine = f"groq:{settings.GROQ_MODEL}"
+        engine = f"groq:{ai_config.active_model(tid)}"
         try:
             result = extract_with_llm(text, document_id=doc.id)
             if not isinstance(result, dict):
@@ -506,6 +537,7 @@ def process_document(doc_id: int) -> None:
         doc.doc_type_label = type_label(result.get("doc_type_label"), doc.doc_type)
         doc.language = detect_language(text, str(result.get("language") or ""))
         doc.ocr_text, doc.ocr_method, doc.ocr_confidence, doc.engine = text, method, ocr_conf, engine
+        doc.page_starts = page_starts(text, words)
         doc.had_corrections = False
         # Structure détaillée : seulement quand le type retenu est celui qui l'a produite
         structured = result.get("structured") or heur.get("structured")
@@ -518,8 +550,17 @@ def process_document(doc_id: int) -> None:
 
         expected = expected_fields(db, tid, doc.doc_type, result.get("champs_attendus"))
         expected += [n for n in blank + unknown if n not in expected]  # libellés du document sans valeur : listés
+        # Harmonisation (toutes extractions, Groq ou locale) : correspondances validées pour le type retenu ;
+        # le nom lu sur le document et la règle appliquée sont conservés avec le champ (traçabilité)
+        result["fields"] = alias_service.apply(doc.doc_type, result.get("fields") or {})
+        origin = {
+            field_name(n): (item.get("source_name"), item.get("alias_rule"))
+            for n, item in result["fields"].items()
+            if isinstance(item, dict) and item.get("source_name")
+        }
         built = _build_fields(doc.doc_type, result.get("fields", {}), text, method, ocr_conf, words, expected)
         for name, (value, conf, bbox) in built.items():
+            source_name, alias_rule = origin.get(name, (None, None))
             db.add(
                 ExtractionField(
                     tenant_id=tid,
@@ -529,6 +570,8 @@ def process_document(doc_id: int) -> None:
                     original_value=value,
                     confidence=conf,
                     bbox=bbox,
+                    source_name=source_name,
+                    alias_rule_id=alias_rule,
                     status="ok" if (value and conf >= settings.CONFIDENCE_THRESHOLD) else "a_verifier",
                 )
             )

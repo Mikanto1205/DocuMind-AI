@@ -25,9 +25,22 @@ export function errMsg(e: unknown): string {
     const d = e.response?.data?.detail;
     if (typeof d === "string") return d;
     if (Array.isArray(d) && d[0]?.msg) return d[0].msg;
+    if (d && typeof d === "object" && typeof d.message === "string") return d.message;
     return e.message;
   }
   return "Erreur inattendue";
+}
+
+/** Détail structuré renvoyé par le serveur : message et liste d'erreurs (ex. correspondances invalides). */
+export function errDetail(e: unknown): { message: string; errors: string[] } {
+  const d = axios.isAxiosError(e) ? e.response?.data?.detail : null;
+  const raw = d && typeof d === "object" && !Array.isArray(d) && Array.isArray(d.errors) ? d.errors : [];
+  const errors = raw.map((x: unknown) =>
+    typeof x === "string"
+      ? x
+      : `${(x as { target?: string }).target ?? ""} : ${(x as { message?: string }).message ?? ""}`,
+  );
+  return { message: errMsg(e), errors };
 }
 
 export async function downloadBlob(url: string, filename: string, params?: object) {

@@ -3,7 +3,6 @@ import logging
 from typing import Literal
 from uuid import UUID
 
-import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy import func
@@ -12,20 +11,27 @@ from sqlalchemy.orm import Session, selectinload
 from app.core.database import get_db
 from app.core.deps import get_current_user, get_owned, require_roles
 from app.core.orm import utcnow
-from app.core.outbound import UnsafeUrl, check_url, post_json
+from app.core.outbound import UnsafeUrl, check_url
 from app.core.tenant_context import require_tenant
 from app.features.audit.service import log_action
-from app.features.documents.models import Document, ValidationEvent
+from app.features.documents.models import Document
+from app.features.integrations import connection as connection_service
+from app.features.integrations import delivery as delivery_service
+from app.features.integrations import erp_schemas, spreadsheet
 from app.features.integrations import errors as transmission_errors
 from app.features.integrations import mapping as mapping_service
-from app.features.integrations import spreadsheet
-from app.features.integrations.dolibarr import DolibarrError
-from app.features.integrations.dolibarr import send_invoice as dolibarr_send
+from app.features.integrations import templates as templates_service
+from app.features.integrations import transform as tf
 from app.features.integrations.export import build_payload
-from app.features.integrations.models import Integration, IntegrationDelivery
-from app.features.integrations.odoo import OdooError
-from app.features.integrations.odoo import send_invoice as odoo_send
-from app.features.integrations.schemas import IntegrationOut, IntegrationUpdate, MappingIn
+from app.features.integrations.models import ErpTemplate, Integration, IntegrationDelivery
+from app.features.integrations.schemas import (
+    ConnectionIn,
+    FromTemplateIn,
+    IntegrationCreate,
+    IntegrationMappingIn,
+    IntegrationUpdate,
+    MappingIn,
+)
 from app.features.users.models import User
 
 router = APIRouter(tags=["integrations"])
@@ -33,19 +39,61 @@ log = logging.getLogger("documind")
 PRIVILEGED = ("admin", "superviseur")
 
 
-@router.get("/integrations", response_model=list[IntegrationOut])
-def list_integrations(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    tid = require_tenant()
-    out = []
-    for i in db.query(Integration).filter(Integration.tenant_id == tid).order_by(Integration.id).all():
-        item = IntegrationOut.model_validate(i)
-        if user.role not in PRIVILEGED:
-            item.url, item.mapping = None, None
-        out.append(item)
+def _summary(db: Session, integ: Integration, privileged: bool) -> dict:
+    """Intégration vue par l'interface : connexion (sans secret), modèle associé, état du mapping."""
+    tpl = integ.template
+    rows = delivery_service.rows_of(integ)
+    author = db.get(User, integ.mapping_updated_by) if integ.mapping_updated_by else None
+    out = {
+        "id": str(integ.uuid),
+        "name": integ.name,
+        "kind": integ.kind,
+        "kind_label": erp_schemas.KIND_LABELS.get(integ.kind, integ.kind),
+        "erp": delivery_service.erp_of(integ),
+        "enabled": integ.enabled,
+        "auto_send": integ.auto_send,
+        "configured": not connection_service.missing(integ),
+        "template": {"id": str(tpl.uuid), "name": tpl.name, "version": tpl.version} if tpl else None,
+        "template_version": integ.template_version,
+        "outdated": bool(tpl and integ.template_version is not None and tpl.version > integ.template_version),
+        "mapping_count": sum(1 for r in rows if r["source"]),
+        "mapping_updated_at": integ.mapping_updated_at.isoformat() if integ.mapping_updated_at else None,
+        "mapping_updated_by": author.full_name if author else None,
+        "url": None,
+        "mapping": None,
+        "connection": None,
+    }
+    if privileged:
+        out["url"], out["mapping"] = integ.url, integ.mapping
+        out["connection"] = connection_service.public(integ)
     return out
 
 
-@router.patch("/integrations/{integ_id}", response_model=IntegrationOut)
+@router.get("/integrations")
+def list_integrations(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    tid = require_tenant()
+    rows = db.query(Integration).filter(Integration.tenant_id == tid).order_by(Integration.id).all()
+    return [_summary(db, i, user.role in PRIVILEGED) for i in rows]
+
+
+@router.post("/integrations", status_code=201)
+def create_integration(
+    body: IntegrationCreate, db: Session = Depends(get_db), admin: User = Depends(require_roles("admin"))
+):
+    """Nouvelle connexion (Odoo, Dolibarr ou JSON), désactivée tant qu'elle n'est pas configurée."""
+    tid = require_tenant()
+    name = body.name.strip()
+    if db.query(Integration.id).filter(Integration.tenant_id == tid, Integration.name == name).first():
+        raise HTTPException(status_code=409, detail=f"Une intégration nommée « {name} » existe déjà.")
+    integ = Integration(tenant_id=tid, name=name, kind=body.kind, enabled=False)
+    db.add(integ)
+    db.flush()
+    log_action(db, admin.id, "integration.create", "integration", integ.id, {"nom": name, "type": body.kind})
+    db.commit()
+    return _summary(db, integ, True)
+
+
+@router.patch("/integrations/{integ_id}")
 def update_integration(
     integ_id: UUID,
     body: IntegrationUpdate,
@@ -62,11 +110,15 @@ def update_integration(
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
         integ.url = url or None
     if body.enabled is not None:
+        if body.enabled and connection_service.missing(integ):
+            lacking = ", ".join(connection_service.missing(integ))
+            raise HTTPException(status_code=400, detail=f"Connexion incomplète ({lacking}) : configurez-la d'abord.")
         integ.enabled = body.enabled
     if body.auto_send is not None:
         integ.auto_send = body.auto_send
-    if body.mapping is not None:
-        integ.mapping = {t: s for t, s in body.mapping.items() if s} or None
+    if body.mapping is not None:  # ancien format {cible: source} : repris en lignes, contrôlé comme les autres
+        legacy = [{"target": t, "source": s, "type": tf.source_kind(s) or "texte"} for t, s in body.mapping.items()]
+        _save_rows(db, integ, admin, legacy, integ.template)
     log_action(
         db,
         admin.id,
@@ -77,7 +129,170 @@ def update_integration(
     )
     db.commit()
     db.refresh(integ)
-    return integ
+    return _summary(db, integ, True)
+
+
+@router.put("/integrations/{integ_id}/connection")
+def update_connection(
+    integ_id: UUID, body: ConnectionIn, db: Session = Depends(get_db), admin: User = Depends(require_roles("admin"))
+):
+    """Paramètres de connexion propres à l'intégration. Le secret est chiffré et jamais renvoyé."""
+    integ = get_owned(db, Integration, integ_id, "Intégration introuvable")
+    if body.name is not None and body.name.strip() != integ.name:
+        clash = db.query(Integration.id).filter(
+            Integration.tenant_id == integ.tenant_id, Integration.name == body.name.strip(), Integration.id != integ.id
+        )
+        if clash.first():
+            raise HTTPException(status_code=409, detail="Une intégration porte déjà ce nom.")
+        integ.name = body.name.strip()
+    if body.url is not None:
+        url = body.url.strip()
+        try:
+            url = (
+                (connection_service.check_url(url) if integ.kind in connection_service.FIELDS else check_url(url))
+                if url
+                else ""
+            )
+        except UnsafeUrl as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if integ.kind in connection_service.FIELDS:
+            integ.config = {**(integ.config or {}), "url": url}
+        else:
+            integ.url = url or None
+    if integ.kind == "odoo":
+        cfg = dict(integ.config or {})
+        if body.database is not None:
+            cfg["database"] = body.database.strip()
+        if body.login is not None:
+            cfg["login"] = body.login.strip()
+        integ.config = cfg
+    if body.secret and integ.kind in connection_service.FIELDS:
+        integ.secret_enc = connection_service.encrypt(body.secret.strip())
+    if connection_service.missing(integ):
+        integ.enabled = False
+    integ.last_test_at, integ.last_test_ok, integ.last_test_error = None, None, None
+    log_action(db, admin.id, "integration.connection", "integration", integ.id, {"type": integ.kind})  # sans secret
+    db.commit()
+    return _summary(db, integ, True)
+
+
+@router.post("/integrations/{integ_id}/test")
+def test_connection(integ_id: UUID, db: Session = Depends(get_db), admin: User = Depends(require_roles("admin"))):
+    integ = get_owned(db, Integration, integ_id, "Intégration introuvable")
+    result = connection_service.test(integ)
+    if result.get("tested"):
+        integ.last_test_at, integ.last_test_ok = utcnow(), result["ok"]
+        integ.last_test_error = None if result["ok"] else transmission_errors.scrub(result["message"])
+        db.commit()
+    return result
+
+
+def _save_rows(db: Session, integ: Integration, user: User, rows, template) -> list[str]:
+    erp = delivery_service.erp_of(integ)
+    if template is not None and template.erp != erp:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Le modèle « {template.name} » vise {erp_schemas.ERPS[template.erp]['label']} : incompatible "
+            f"avec une intégration {erp_schemas.KIND_LABELS.get(integ.kind, integ.kind)}.",
+        )
+    rows = tf.normalize_rows(erp, rows)
+    errors, warnings = tf.check_rows(erp, rows, tf.known_sources(db, integ.tenant_id))
+    if errors:
+        raise HTTPException(status_code=400, detail={"message": "Correspondances invalides.", "errors": errors})
+    integ.mapping_rows, integ.mapping = rows, tf.legacy_dict(rows)
+    integ.mapping_updated_at, integ.mapping_updated_by = utcnow(), user.id
+    return warnings
+
+
+@router.get("/integrations/{integ_id}/mapping")
+def get_mapping(integ_id: UUID, db: Session = Depends(get_db), admin: User = Depends(require_roles("admin"))):
+    """Mapping actif, modèle d'origine (et ses lignes, pour comparaison), champs sources disponibles."""
+    integ = get_owned(db, Integration, integ_id, "Intégration introuvable")
+    tid = integ.tenant_id
+    templates_service.ensure_builtin(db, tid)
+    erp = delivery_service.erp_of(integ)
+    rows = delivery_service.rows_of(integ)
+    tpl = integ.template
+    doc_type = tpl.doc_type if tpl else "facture"
+    errors, warnings = tf.check_rows(erp, rows, tf.known_sources(db, tid)) if rows else ([], [])
+    compatible = (
+        db.query(ErpTemplate).filter(ErpTemplate.tenant_id == tid, ErpTemplate.erp == erp).order_by(ErpTemplate.name)
+    )
+    return {
+        "integration": _summary(db, integ, True),
+        "erp": erp,
+        "fields": list(erp_schemas.schema(erp).values()),
+        "rows": rows,
+        "errors": errors,
+        "warnings": warnings,
+        # base_rows : modèle tel que copié (référence des adaptations) ; template_rows : version actuelle du modèle
+        "base_rows": tf.normalize_rows(erp, integ.template_snapshot)
+        if tpl and integ.template_snapshot
+        else (tf.normalize_rows(tpl.erp, tpl.rows) if tpl else None),
+        "template_rows": tf.normalize_rows(tpl.erp, tpl.rows) if tpl else None,
+        "templates": [
+            {
+                "id": str(t.uuid),
+                "name": t.name,
+                "version": t.version,
+                "doc_type": t.doc_type,
+                "rows": tf.normalize_rows(t.erp, t.rows),
+            }
+            for t in compatible
+        ],  # fmt: skip
+        "sources": tf.available_sources(db, tid, doc_type),
+        "types": [{"id": k, "label": v} for k, v in erp_schemas.TYPES.items()],
+    }
+
+
+@router.put("/integrations/{integ_id}/mapping")
+def save_mapping(
+    integ_id: UUID,
+    body: IntegrationMappingIn,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_roles("admin")),
+):
+    """Enregistre le mapping de l'intégration (adaptations comprises). Le modèle d'origine n'est jamais modifié.
+    Sans template_id, le modèle associé est conservé (la version de référence aussi)."""
+    integ = get_owned(db, Integration, integ_id, "Intégration introuvable")
+    tpl = get_owned(db, ErpTemplate, body.template_id, "Modèle introuvable") if body.template_id else integ.template
+    warnings = _save_rows(db, integ, admin, [r.model_dump() for r in body.rows], tpl)
+    if tpl is not None and integ.template_id != tpl.id:
+        integ.template_id, integ.template_version = tpl.id, tpl.version
+        integ.template_snapshot = tf.normalize_rows(tpl.erp, tpl.rows)
+    log_action(db, admin.id, "integration.mapping", "integration", integ.id,
+               {"modele": tpl.name if tpl else None, "version": integ.template_version,
+                "correspondances": len(integ.mapping_rows or [])})  # fmt: skip
+    db.commit()
+    return {"integration": _summary(db, integ, True), "warnings": warnings}
+
+
+@router.post("/integrations/{integ_id}/mapping/from-template")
+def mapping_from_template(
+    integ_id: UUID, body: FromTemplateIn, db: Session = Depends(get_db), admin: User = Depends(require_roles("admin"))
+):
+    """Action explicite : remplace le mapping de l'intégration par les lignes actuelles du modèle (associer un
+    modèle, ou actualiser après une modification du modèle). Les adaptations précédentes sont remplacées."""
+    integ = get_owned(db, Integration, integ_id, "Intégration introuvable")
+    tpl = get_owned(db, ErpTemplate, body.template_id, "Modèle introuvable")
+    before = delivery_service.rows_of(integ)
+    warnings = _save_rows(db, integ, admin, tpl.rows, tpl)
+    integ.template_id, integ.template_version = tpl.id, tpl.version
+    integ.template_snapshot = tf.normalize_rows(tpl.erp, tpl.rows)
+    log_action(db, admin.id, "integration.template", "integration", integ.id,
+               {"modele": tpl.name, "version": tpl.version, "remplace": len(before)})  # fmt: skip
+    db.commit()
+    return {"integration": _summary(db, integ, True), "warnings": warnings}
+
+
+@router.post("/integrations/{integ_id}/preview/{doc_id}")
+def preview_transform(
+    integ_id: UUID, doc_id: UUID, db: Session = Depends(get_db), user: User = Depends(require_roles(*PRIVILEGED))
+):
+    """Teste la transformation d'un document avec le mapping actif, sans rien envoyer."""
+    integ = get_owned(db, Integration, integ_id, "Intégration introuvable")
+    doc = get_owned(db, Document, doc_id, "Document introuvable")
+    return delivery_service.preview(doc, integ)
 
 
 @router.post("/integrations/{integ_id}/suggest-mapping")
@@ -178,60 +393,16 @@ def send(
     db: Session = Depends(get_db),
     user: User = Depends(require_roles("superviseur", "admin")),
 ):
-    tid = require_tenant()
     integ = get_owned(db, Integration, integ_id, "Intégration introuvable")
     doc = get_owned(db, Document, doc_id, "Document introuvable")
     if not integ.enabled:
         raise HTTPException(status_code=400, detail="Intégration désactivée.")
     if doc.status not in ("valide", "integre"):
         raise HTTPException(status_code=409, detail="Seuls les documents validés peuvent être envoyés")
-    if integ.kind not in ("odoo", "dolibarr") and not integ.url:
-        raise HTTPException(status_code=400, detail="Intégration non configurée.")
-    payload = build_payload(doc, integ.mapping)
-    failure: HTTPException | None = None
-    error: str | None = None  # détail technique conservé (sans secret) pour le diagnostic
     try:
-        if integ.kind == "odoo":
-            result = odoo_send(payload)
-        elif integ.kind == "dolibarr":
-            result = dolibarr_send(payload)
-        else:
-            post_json(integ.url, payload)
-            result = {"ok": True, "webhook": integ.name}
-    except (OdooError, DolibarrError, UnsafeUrl, httpx.HTTPError) as exc:
-        error = transmission_errors.technical(exc)
-        log.warning("Envoi manuel vers %s en échec : %s", integ.name, error)
-        info = transmission_errors.describe(error)
-        status = 400 if isinstance(exc, UnsafeUrl) else 502
-        failure = HTTPException(status_code=status, detail=f"{info['statut']} : {info['message']}")
-    # Chaque tentative, réussie ou non, figure dans l'historique des envois du système cible
-    db.add(
-        IntegrationDelivery(
-            tenant_id=tid,
-            integration_id=integ.id,
-            document_id=doc.id,
-            user_id=user.id,
-            auto=False,
-            ok=failure is None,
-            error=error,
-        )
-    )
-    if failure:
-        db.commit()
-        raise failure
-    doc.status = "integre"
-    db.add(
-        ValidationEvent(
-            tenant_id=tid,
-            document_id=doc.id,
-            user_id=user.id,
-            action="integration",
-            details={"cible": integ.name, "result": result},
-        )
-    )
-    log_action(db, user.id, "document.integrate", "document", doc.id, {"cible": integ.name})
-    db.commit()
-    return result
+        return delivery_service.deliver(db, integ, doc, user.id)
+    except delivery_service.DeliveryFailed as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
 
 
 @router.get("/export")

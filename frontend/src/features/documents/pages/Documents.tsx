@@ -7,7 +7,7 @@ import StatusBadge from "@/shared/components/StatusBadge";
 import { useDocTypes } from "@/features/documents/hooks/useDocTypes";
 import { useFetch } from "@/shared/hooks/useFetch";
 import type { DocumentItem } from "@/features/documents/types";
-import { daysAgo, fmtDate, fmtSize, STATUS_LABELS, typeLabel } from "@/shared/utils";
+import { daysAgo, fileFormat, fileSizeLabel, fmtDate, STATUS_LABELS, typeLabel } from "@/shared/utils";
 import { TableLimits } from "@/shared/components/TableLimits";
 
 const API_MAX = 500;
@@ -39,6 +39,16 @@ function AnomalyCount({ doc, long = false }: { doc: DocumentItem; long?: boolean
       <AlertTriangle size={14} />
       {doc.anomaly_count}
       {long && " anomalie(s)"}
+    </span>
+  );
+}
+
+/** Format du fichier : pastille sobre, lisible (texte, pas seulement couleur). */
+function FormatBadge({ format }: { format: string }) {
+  if (format === "Non disponible") return <span className="text-xs text-slate-500">Non disponible</span>;
+  return (
+    <span className="inline-block rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-700 ring-1 ring-slate-200">
+      {format}
     </span>
   );
 }
@@ -114,6 +124,8 @@ export default function Documents({ queue = false }: { queue?: boolean }) {
           <input
             className="input w-full min-w-0 pl-10"
             placeholder="Rechercher (fournisseur, n° de facture, texte…)"
+            aria-label="Rechercher un document"
+            type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -121,7 +133,12 @@ export default function Documents({ queue = false }: { queue?: boolean }) {
 
         {/* Statuts */}
         {!queue && (
-          <select className="input w-full min-w-0" value={status} onChange={(e) => setStatus(e.target.value)}>
+          <select
+            className="input w-full min-w-0"
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+            aria-label="Filtrer par statut"
+          >
             <option value="">Tous les statuts</option>
             {Object.entries(STATUS_LABELS).map(([k, v]) => (
               <option key={k} value={k}>
@@ -132,7 +149,12 @@ export default function Documents({ queue = false }: { queue?: boolean }) {
         )}
 
         {/* Types */}
-        <select className="input w-full min-w-0" value={docType} onChange={(e) => setDocType(e.target.value)}>
+        <select
+          className="input w-full min-w-0"
+          value={docType}
+          onChange={(e) => setDocType(e.target.value)}
+          aria-label="Filtrer par type de document"
+        >
           <option value="">Tous les types</option>
           {types.map(([k, v]) => (
             <option key={k} value={k}>
@@ -186,6 +208,15 @@ export default function Documents({ queue = false }: { queue?: boolean }) {
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
                 <th className="th">Fichier</th>
+                <th
+                  className="th whitespace-nowrap"
+                  title="Format réel du fichier déposé (extension vérifiée à l'import)"
+                >
+                  Format
+                </th>
+                <th className="th whitespace-nowrap text-right" title="Taille réelle du fichier original déposé">
+                  Taille
+                </th>
                 <th className="th">Type</th>
                 <th className="th">Statut</th>
                 <th
@@ -211,7 +242,15 @@ export default function Documents({ queue = false }: { queue?: boolean }) {
                         {d.filename}
                       </span>
                     </Link>
-                    <span className="text-xs text-slate-400">{fmtSize(d.size_bytes)}</span>
+                  </td>
+                  <td className="td">
+                    <FormatBadge format={fileFormat(d.filename, d.mime_type)} />
+                  </td>
+                  <td
+                    className="td whitespace-nowrap text-right tabular-nums text-slate-700"
+                    title={d.size_bytes ? `${d.size_bytes.toLocaleString("fr-FR")} octets` : undefined}
+                  >
+                    {fileSizeLabel(d.size_bytes)}
                   </td>
                   <td className="td">{typeLabel(d.doc_type, d.doc_type_label)}</td>
                   <td className="td">
@@ -266,7 +305,8 @@ export default function Documents({ queue = false }: { queue?: boolean }) {
             </div>
             {d.status === "erreur" && d.error_message && <p className="mt-1 text-xs text-red-600">{d.error_message}</p>}
             <p className="mt-1 text-xs text-slate-500">
-              {typeLabel(d.doc_type, d.doc_type_label)} · {fmtSize(d.size_bytes)} · {fmtDate(d.created_at)}
+              {typeLabel(d.doc_type, d.doc_type_label)} · {fileFormat(d.filename, d.mime_type)} ·{" "}
+              {fileSizeLabel(d.size_bytes)} · {fmtDate(d.created_at)}
             </p>
             <div className="mt-2 flex items-center justify-between text-xs">
               <ConfidenceBadge

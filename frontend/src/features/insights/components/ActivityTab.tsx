@@ -94,6 +94,7 @@ export function ActivityTab() {
             <select
               value={period}
               onChange={(e) => handlePeriodChange(e.target.value)}
+              aria-label="Période"
               className="appearance-none bg-transparent text-slate-700 py-1.5 pl-2 pr-8 rounded-md text-sm font-medium focus:outline-none cursor-pointer relative z-10"
             >
               <option value="7">7 derniers jours</option>
@@ -306,6 +307,7 @@ export function ActivityTab() {
             <div className="flex gap-1">
               <button
                 onClick={() => setPriorityPage((p) => Math.max(1, p - 1))}
+                aria-label="Page précédente"
                 disabled={priorityPage === 1}
                 className="p-1.5 rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
               >
@@ -313,6 +315,7 @@ export function ActivityTab() {
               </button>
               <button
                 onClick={() => setPriorityPage((p) => Math.min(priorities_pagination.total_pages, p + 1))}
+                aria-label="Page suivante"
                 disabled={priorityPage >= priorities_pagination.total_pages}
                 className="p-1.5 rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
               >
@@ -360,7 +363,11 @@ export function ActivityTab() {
               <Tooltip
                 contentStyle={{ borderRadius: "8px", border: "none", boxShadow: "0 4px 6px -1px rgb(0 0 0 / 0.1)" }}
               />
-              <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
+              <Legend
+                iconType="circle"
+                wrapperStyle={{ fontSize: 12 }}
+                formatter={(value) => <span style={{ color: "#334155" }}>{value}</span>}
+              />
               <Area
                 type="monotone"
                 dataKey="recus"

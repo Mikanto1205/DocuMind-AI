@@ -72,6 +72,8 @@ class Settings(BaseSettings):
     EMBED_API_KEY: str = ""
     EMBED_MODEL: str = ""
     EMBED_TIMEOUT: int = 60
+    # Fournisseur d'embeddings local (http://localhost…, ex. Ollama) : autorisé hors production par défaut
+    EMBED_ALLOW_LOCAL: bool | None = None
 
     # ─── Tesseract OCR ───
     TESSERACT_CMD: str = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
@@ -86,6 +88,8 @@ class Settings(BaseSettings):
 
     # ─── Stockage local (fallback si S3 désactivé) ───
     UPLOAD_DIR: str = "../storage/uploads"
+    # Exports de fine-tuning : fichier chiffré conservé ce nombre de jours, puis supprimé (historique conservé)
+    FINETUNE_RETENTION_DAYS: int = 30
     MAX_UPLOAD_MB: int = 10
 
     # ─── Seuils ───
@@ -132,6 +136,8 @@ class Settings(BaseSettings):
 
     # ─── Connecteurs ERP natifs ───
     # Odoo (XML-RPC)
+    # ERP local (http://localhost:8069…) : accepté hors production par défaut ; True/False pour forcer
+    ERP_ALLOW_LOCAL: bool | None = None
     ODOO_URL: str = ""
     ODOO_DB: str = ""
     ODOO_USER: str = ""

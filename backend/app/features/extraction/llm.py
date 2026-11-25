@@ -11,6 +11,7 @@ import httpx
 
 from app.core.config import settings
 from app.core.tenant_context import get_tenant
+from app.features.extraction import ai_config
 from app.features.extraction import aliases as alias_service
 from app.features.extraction import llm_guard as guard
 from app.features.extraction.classification import _guess_type, title_type
@@ -134,7 +135,7 @@ def _chat(
     """Seul point d'envoi vers Groq : aucun appel ne part sans l'autorisation tracée de guard.authorize."""
     _require_key()
     payload: dict = {
-        "model": model or settings.GROQ_MODEL,
+        "model": model or ai_config.active_model(),
         "temperature": temperature,
         "max_completion_tokens": settings.GROQ_MAX_TOKENS,
         "messages": messages,
@@ -181,8 +182,9 @@ def check_groq() -> dict:
     models = [m["id"] for m in r.json().get("data", []) if m.get("active", True)]
     return {
         "ok": True,
-        "configured_model": settings.GROQ_MODEL,
-        "model_available": settings.GROQ_MODEL in models,
+        "configured_model": ai_config.active_model(),
+        "env_model": settings.GROQ_MODEL,
+        "model_available": ai_config.active_model() in models,
         "mode": guard.effective_mode(),
         "allowed_types": sorted(guard.allowed_types()),
         "mask_names": settings.GROQ_MASK_NAMES,
@@ -288,8 +290,20 @@ def extract_with_llm(
     return result
 
 
-def ask_llm(question: str, facts: str, context: str, history: list[dict] | None = None) -> str:
-    """`history` : derniers échanges de la conversation ({"role": "user"|"ai", "text"}), masqués comme le reste."""
+ASK_MODES = {
+    "court": "en trois phrases au maximum",
+    "detail": "de façon complète mais concise (huit phrases au maximum), en indiquant la page quand elle est donnée "
+    "(« [#1, p. 2] »)",
+    "resume": "sous forme de résumé structuré : une phrase d'introduction puis les points clés en liste à puces "
+    "(dix au plus), sans rien ajouter qui ne figure dans le texte fourni",
+    "comparaison": "en commentant le TABLEAU fourni (déjà calculé par le système) : différences importantes et "
+    "points communs, sans recalculer ni recopier tout le tableau, six phrases au maximum",
+}
+
+
+def ask_llm(question: str, facts: str, context: str, history: list[dict] | None = None, mode: str = "court") -> str:
+    """`history` : derniers échanges de la conversation ({"role": "user"|"ai", "text"}), masqués comme le reste.
+    `mode` : forme de la réponse (court, detail, resume, comparaison) ; les règles de fond ne changent pas."""
     _require_key()
     masker = guard.Masker()
     question, facts, context = masker.mask(question), masker.mask(facts), masker.mask(context)
@@ -297,7 +311,7 @@ def ask_llm(question: str, facts: str, context: str, history: list[dict] | None 
         f"{'Utilisateur' if t['role'] == 'user' else 'Assistant'} : {masker.mask(t['text'])}" for t in (history or [])
     )
     system = (
-        "Tu es l'assistant documentaire de DocuMind AI. Réponds en français, en trois phrases au maximum, "
+        f"Tu es l'assistant documentaire de DocuMind AI. Réponds en français, {ASK_MODES.get(mode, ASK_MODES['court'])}, "
         "uniquement avec les informations fournies. Si elles manquent, réponds : "
         "« Je ne trouve pas cette information dans les documents. » "
         "Cite les documents sous la forme [#id]. N'effectue aucun calcul : n'additionne, ne soustrais et ne "

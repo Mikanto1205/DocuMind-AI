@@ -1,10 +1,22 @@
 import { useState } from "react";
-import { BadgeCheck, Database, FileJson, FlaskConical, Link2, ShieldCheck, Wand2, type LucideIcon } from "lucide-react";
+import {
+  ArrowLeftRight,
+  BadgeCheck,
+  ClipboardCheck,
+  Database,
+  FileJson,
+  FlaskConical,
+  Link2,
+  ShieldCheck,
+  type LucideIcon,
+} from "lucide-react";
 import { useAuth } from "@/features/auth/useAuth";
-import { AliasTab } from "@/features/quality/components/AliasTab";
-import { ErpTab } from "@/features/quality/components/ErpTab";
-import { FinetuneTab } from "@/features/quality/components/FinetuneTab";
+import { ErrorBoundary } from "@/shared/components/ErrorBoundary";
+import { HarmonizationTab } from "@/features/quality/components/harmonization/HarmonizationTab";
+import { ErpTemplatesTab } from "@/features/quality/components/erp/ErpTemplatesTab";
+import { FinetuneTab } from "@/features/quality/components/finetune/FinetuneTab";
 import { IntegrityTab } from "@/features/quality/components/IntegrityTab";
+import { QualificationTab } from "@/features/quality/components/QualificationTab";
 import { ReferenceTab } from "@/features/quality/components/ReferenceTab";
 import { VectorTab } from "@/features/quality/components/VectorTab";
 
@@ -14,9 +26,10 @@ export default function Quality() {
   const admin = user?.role === "admin";
   const tabs: [string, string, LucideIcon, boolean][] = [
     ["ref", "Jeu de référence", FlaskConical, true],
+    ["qualif", "Qualification & Validation", ClipboardCheck, true],
     ["audit", "Audit & intégrité", ShieldCheck, true],
     ["vector", "Recherche vectorielle", Database, manage],
-    ["alias", "Alias de champs", Wand2, manage],
+    ["alias", "Harmonisation des champs", ArrowLeftRight, manage],
     ["erp", "Modèles ERP", Link2, manage],
     ["ft", "Export fine-tuning", FileJson, admin],
   ];
@@ -29,8 +42,8 @@ export default function Quality() {
           Qualité & conformité
         </h1>
         <p className="relative z-10 mt-1 text-sm text-blue-100">
-          Jeu de référence, validation avant adoption d'un modèle, intégrité de l'audit, recherche vectorielle et
-          connecteurs.
+          Jeu de référence, validation avant adoption d'un modèle, intégrité de l'audit, recherche vectorielle,
+          harmonisation des champs et connecteurs.
         </p>
       </div>
       <div className="flex gap-2 overflow-x-auto" role="tablist">
@@ -50,12 +63,15 @@ export default function Quality() {
           ))}
       </div>
       <div key={tab} className="animate-fade">
-        {tab === "ref" && <ReferenceTab manage={manage} />}
-        {tab === "audit" && <IntegrityTab admin={admin} />}
-        {tab === "vector" && manage && <VectorTab />}
-        {tab === "alias" && manage && <AliasTab admin={admin} />}
-        {tab === "erp" && manage && <ErpTab admin={admin} />}
-        {tab === "ft" && admin && <FinetuneTab />}
+        <ErrorBoundary label="cet onglet">
+          {tab === "ref" && <ReferenceTab manage={manage} />}
+          {tab === "qualif" && <QualificationTab manage={manage} />}
+          {tab === "audit" && <IntegrityTab admin={admin} />}
+          {tab === "vector" && manage && <VectorTab />}
+          {tab === "alias" && manage && <HarmonizationTab admin={admin} />}
+          {tab === "erp" && manage && <ErpTemplatesTab admin={admin} />}
+          {tab === "ft" && admin && <FinetuneTab />}
+        </ErrorBoundary>
       </div>
     </div>
   );

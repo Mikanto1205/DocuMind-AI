@@ -56,11 +56,18 @@ def login(request: Request, form: OAuth2PasswordRequestForm = Depends(), db: Ses
         db, user.id, "auth.login", "user", user.id, {"role": user.role, "ip": pseudonym(ip)}, tenant_id=user.tenant_id
     )
     db.commit()
+
+    # ✅ FIX : On injecte l'ID numérique avant de valider le schéma UserOut
+    user.db_id = user.id
+
     return Token(
-        access_token=create_access_token(str(user.uuid), user.role, user.tenant_id), user=UserOut.model_validate(user)
+        access_token=create_access_token(str(user.uuid), user.role, user.tenant_id),
+        user=UserOut.model_validate(user)
     )
 
 
 @router.get("/me", response_model=UserOut)
 def me(user: User = Depends(get_current_user)):
+    # ✅ FIX : On injecte l'ID numérique ici aussi au cas où le frontend appelle /me
+    user.db_id = user.id
     return user

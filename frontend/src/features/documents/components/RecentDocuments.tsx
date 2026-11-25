@@ -12,7 +12,7 @@ export default function RecentDocuments() {
   return (
     <div className="card">
       <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-        <h3 className="font-semibold text-slate-900">Documents récents</h3>
+        <h2 className="font-semibold text-slate-900">Documents récents</h2>
         <Link to="/documents" className="text-sm text-blue-600 hover:underline">
           Tout voir
         </Link>

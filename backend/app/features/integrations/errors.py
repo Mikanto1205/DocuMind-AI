@@ -78,6 +78,20 @@ RULES: list[tuple[str, str, str, re.Pattern]] = [
         "fournisseur.",
         re.compile(r"Fournisseur (introuvable|absent)", re.I),
     ),
+    (
+        "donnees_invalides",
+        "Données à compléter",
+        "Le document ne respecte pas le mapping : un champ obligatoire est absent ou une valeur n'est pas au bon "
+        "format. Corrigez le document ou la correspondance, puis renvoyez-le.",
+        re.compile(r"Donn[ée]es invalides|Aucun mapping", re.I),
+    ),
+    (
+        "referentiel",
+        "Transmission rejetée",
+        "Une valeur du document n'existe pas dans le système destinataire (devise, taxe…). Créez-la dans l'ERP "
+        "ou corrigez le document.",
+        re.compile(r"Devise introuvable|Taxe introuvable", re.I),
+    ),
 ]
 
 HTTP = {

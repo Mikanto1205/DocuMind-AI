@@ -2,7 +2,7 @@
 
 import re
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session  # type: ignore
 
 from app.core.config import settings
 from app.core.tenant_context import require_tenant

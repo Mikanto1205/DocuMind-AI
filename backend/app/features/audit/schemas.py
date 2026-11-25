@@ -5,7 +5,6 @@ from app.core.schemas import ORM
 
 class AuditOut(ORM):
     """Entrée du journal : numéros entiers conservés, ils font partie des données signées."""
-
     id: int
     user_id: int | None
     action: str

@@ -14,6 +14,7 @@ from app.core.deps import get_current_user, require_roles
 from app.features.anomalies.models import Anomaly
 from app.features.audit.models import AuditLog
 from app.features.documents.models import Document
+from app.features.extraction import ai_config
 from app.features.extraction.llm import check_groq, quick_test
 from app.features.extraction.ocr import _langs
 from app.features.ingestion import scanner as scanner_service
@@ -90,7 +91,7 @@ def self_test(user: User = Depends(require_roles("admin", "superviseur"))):
         out["llm"] = {
             "ok": bool(fields),
             "seconds": r["seconds"],
-            "model": settings.GROQ_MODEL,
+            "model": ai_config.active_model(),
             "result": r["result"],
         }
     except Exception as exc:

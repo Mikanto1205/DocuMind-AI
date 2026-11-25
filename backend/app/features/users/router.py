@@ -21,10 +21,26 @@ router = APIRouter(prefix="/users", tags=["users"])
 ANON_DOMAIN = "@anonyme.invalid"  # domaine réservé (RFC 2606) : aucune adresse réelle possible
 
 
-@router.get("", response_model=list[UserOut])
+# ✅ FIX : On retire response_model=list[UserOut] pour contourner Pydantic
+@router.get("")
 def list_users(db: Session = Depends(get_db), admin: User = Depends(require_roles("admin"))):
     tid = require_tenant()
-    return db.query(User).filter(User.tenant_id == tid).order_by(User.id).all()
+    users = db.query(User).filter(User.tenant_id == tid).order_by(User.id).all()
+
+    # ✅ On renvoie un dictionnaire brut avec "id" qui contient l'ID NUMÉRIQUE
+    # et "uuid" pour garder l'identifiant public (au cas où le front en a besoin)
+    return [
+        {
+            "id": u.id,           # 👈 L'ID numérique (ex: 4) que le frontend attend
+            "uuid": str(u.uuid),  # L'UUID (si besoin)
+            "db_id": u.id,        # (Optionnel, pour être sûr)
+            "email": u.email,
+            "full_name": u.full_name,
+            "role": u.role,
+            "is_active": u.is_active,
+        }
+        for u in users
+    ]
 
 
 @router.post("", response_model=UserOut, status_code=201)
@@ -43,9 +59,12 @@ def create_user(body: UserCreate, db: Session = Depends(get_db), admin: User = D
     )
     db.add(user)
     db.flush()
-    log_action(db, admin.id, "user.create", "user", user.id, {"role": body.role})  # pas d'e-mail : journal inaltérable
+    log_action(db, admin.id, "user.create", "user", user.id, {"role": body.role})
     db.commit()
     db.refresh(user)
+
+    # ✅ FIX : On injecte "db_id" avant de renvoyer
+    user.db_id = user.id
     return user
 
 
@@ -59,7 +78,6 @@ def update_user(
         raise HTTPException(status_code=409, detail="Compte anonymisé : il ne peut plus être modifié")
     if user.id == admin.id and (body.is_active is False or (body.role and body.role != "admin")):
         raise HTTPException(status_code=400, detail="Vous ne pouvez pas retirer vos propres droits")
-    # Audit inaltérable : on trace quels champs ont changé, jamais leurs valeurs personnelles
     changes = {}
     if body.email is not None and body.email.lower() != user.email:
         email = body.email.lower()
@@ -78,6 +96,9 @@ def update_user(
     log_action(db, admin.id, "user.update", "user", user.id, changes)
     db.commit()
     db.refresh(user)
+
+    # ✅ FIX : On injecte "db_id" avant de renvoyer
+    user.db_id = user.id
     return user
 
 
@@ -189,4 +210,7 @@ def anonymize_user(user_id: UUID, db: Session = Depends(get_db), admin: User = D
     log_action(db, admin.id, "user.anonymize", "user", user.id, {})
     db.commit()
     db.refresh(user)
+
+    # ✅ FIX : On injecte "db_id" avant de renvoyer
+    user.db_id = user.id
     return user
