@@ -2,7 +2,6 @@
 
 import datetime as dt
 import itertools
-import math
 import re
 from collections import Counter, defaultdict
 
@@ -12,7 +11,6 @@ from sqlalchemy.orm import Session, selectinload  # type: ignore
 from app.core.tenant_context import require_tenant
 from app.features.documents.models import Document, ExtractionField
 from app.features.rules.models import BusinessRule
-from app.features.rules.service import to_number
 
 DONE = ("valide", "integre")
 
@@ -61,89 +59,6 @@ def _regex_from(v: str) -> str:
             r"\d+" if k == "D" else f"[A-Z]{{{n}}}" if k == "U" else f"[a-z]{{{n}}}" if k == "L" else re.escape(k) * n
         )
     return "".join(out)
-
-
-def suggest_rules(db: Session) -> list[dict]:
-    tid = require_tenant()
-    existing = {
-        (r.doc_type, r.field, r.operator) for r in db.query(BusinessRule).filter(BusinessRule.tenant_id == tid).all()
-    }
-    docs = (
-        db.query(Document)
-        .options(selectinload(Document.fields))
-        .filter(Document.tenant_id == tid, Document.status.in_(DONE))
-        .all()
-    )
-    by: dict[tuple, list] = defaultdict(list)
-    for d in docs:
-        for f in d.fields:
-            by[(d.doc_type, f.name)].append(f)
-    out: list[dict] = []
-
-    def add(t, name, op, value, sev, label, reason, evidence):
-        out.append(
-            {
-                "key": f"{t}:{name}:{op}",
-                "name": label,
-                "doc_type": t,
-                "field": name,
-                "operator": op,
-                "value": value,
-                "severity": sev,
-                "reason": reason,
-                "occurrences": evidence,  # documents validés qui justifient la règle
-            }
-        )
-
-    for (t, name), fs in by.items():
-        if t in ("autre", "inconnu"):
-            continue
-        filled = [f for f in fs if (f.value or "").strip()]
-        refilled = [
-            f for f in fs if f.status == "corrige" and not (f.original_value or "").strip() and (f.value or "").strip()
-        ]
-        if len(refilled) >= 3 and (t, name, "required") not in existing:
-            add(
-                t,
-                name,
-                "required",
-                None,
-                "haute",
-                f"Champ requis : {name} ({t})",
-                f"{len(refilled)} opérateurs ont dû renseigner ce champ laissé vide par l'IA.",
-                len(refilled),
-            )
-        if name.startswith("numero") and len(filled) >= 3 and (t, name, "regex") not in existing:
-            shapes = Counter(_shape(f.value.strip()) for f in filled)
-            shape, cnt = shapes.most_common(1)[0]
-            if cnt >= 3 and cnt / len(filled) >= 0.8:
-                sample = next(f.value.strip() for f in filled if _shape(f.value.strip()) == shape)
-                add(
-                    t,
-                    name,
-                    "regex",
-                    _regex_from(sample),
-                    "moyenne",
-                    f"Format de {name} ({t})",
-                    f"{cnt}/{len(filled)} valeurs validées ont le même format ({shape}).",
-                    cnt,
-                )
-        if name in ("montant_ttc", "montant") and (t, name, "lte") not in existing:
-            nums = [n for n in (to_number(f.value) for f in filled) if n]
-            if len(nums) >= 5:
-                step = 10 ** max(0, len(str(int(max(nums)))) - 2)
-                add(
-                    t,
-                    name,
-                    "lte",
-                    str(int(math.ceil(max(nums) * 2 / step) * step)),
-                    "moyenne",
-                    f"Seuil de {name} ({t})",
-                    f"Le plus grand montant validé est {max(nums):,.0f} : seuil proposé = 2× ce montant.",
-                    len(nums),
-                )
-    refused = refused_suggestions(db, tid)
-    return [s for s in out if s["key"] not in refused]
 
 
 def drift(db: Session, weeks: int = 8) -> dict:
@@ -553,35 +468,6 @@ def refused_suggestions(db: Session, tid: int) -> set[str]:
     return {key for (key,) in rows if key}
 
 
-def find_suggestion(db: Session, key: str) -> dict | None:
-    return next((s for s in suggest_rules(db) if s["key"] == key), None)
-
-
-def refuse_suggestion(db: Session, user, key: str, reason: str | None) -> dict:
-    """Refus mémorisé : la suggestion n'est plus proposée. Rien n'est appliqué aux documents."""
-    from app.features.audit.service import log_action
-    from app.features.insights.models import LearningEvent
-
-    suggestion = find_suggestion(db, key)
-    if suggestion is None:
-        raise LookupError(key)
-    tid = require_tenant()
-    db.add(
-        LearningEvent(
-            tenant_id=tid,
-            event_type=REFUSED,
-            title=suggestion["name"][:255],
-            domain="regles",
-            description=(reason or suggestion["reason"])[:2000],
-            origin="suggestion",
-            status="refusee",
-            related_suggestion_key=key[:255],
-            created_by=user.id,
-        )
-    )
-    log_action(db, user.id, "learning.suggestion_refuse", "rule_suggestion", None, {"name": suggestion["name"]})
-    db.commit()
-    return suggestion
 
 
 def improvements(db: Session, limit: int = 30) -> list[dict]:

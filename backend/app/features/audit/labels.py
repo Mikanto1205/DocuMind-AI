@@ -71,6 +71,15 @@ ACTIONS = {
     "quality.reference_export": "Jeu de référence exporté",
     "quality.run": "Évaluation de l'extraction lancée",
     "quality.runs_export": "Historique des évaluations exporté",
+    "purchase.anomaly_status": "Statut d'une anomalie d'achat modifié",
+    "purchase.link": "Rapprochement de documents d'achat modifié",
+    "contract.analyze": "Contrat analysé",
+    "contract.review": "Analyse de contrat vérifiée",
+    "contract.link": "Avenant ou annexe rattaché à un contrat",
+    "contract.report": "Synthèse de contrat téléchargée",
+    "contract.export": "Liste des contrats exportée",
+    "finance.results_export": "Résultats de l'analyse financière exportés",
+    "finance.forecast_export": "Prévisions financières exportées",
     "quality.baseline": "Évaluation de référence enregistrée",
     "quality.adopt": "Nouvelle configuration d'extraction adoptée",
     "quality.reject": "Configuration d'extraction refusée",
@@ -86,6 +95,8 @@ ACTIONS = {
     "learning.promoted": "Exemples d'apprentissage adoptés",
     "learning.rejected": "Exemples d'apprentissage écartés",
     "learning.suggestion_refuse": "Suggestion d'apprentissage refusée",
+    "rule_suggestion.accept": "Suggestion de règle acceptée",
+    "rule_suggestion.refuse": "Suggestion de règle refusée",
     # Recherche vectorielle
     "vector.config": "Fournisseur d'embeddings configuré",
     "vector.disable": "Recherche vectorielle désactivée",
@@ -271,7 +282,8 @@ def result(action: str) -> str:
 
 
 ENTITY_NAMES = {"document": "le document", "user": "le compte", "integration": "l'intégration",
-                "erp_template": "le modèle ERP", "rule": "la règle", "field_alias": "la correspondance",
+                "erp_template": "le modèle ERP", "rule": "la règle", "rule_suggestion": "la suggestion de règle",
+                "field_alias": "la correspondance",
                 "finetune_export": "l'export", "assistant": "l'assistant", "llm": "l'IA (Groq)"}  # fmt: skip
 SAFE_DETAILS = {  # détails techniques repris dans la description (jamais de données personnelles)
     "format": "format {}", "documents": "{} document(s)", "lignes": "{} ligne(s)", "cible": "vers {}",

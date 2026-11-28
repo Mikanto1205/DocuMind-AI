@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+/* Grand écran assez haut : les pages « fit » tiennent dans la fenêtre, sans défilement global ;
+   chaque carte longue défile dans son propre cadre. En dessous (mobile, petit écran), défilement normal. */
+@custom-variant fit (@media (min-width: 1280px) and (min-height: 860px));
+
 @theme {
   --color-navy-900: #0a1633;
   --color-navy-800: #0f2150;
@@ -586,5 +590,33 @@ form {
   .dm-enter {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* ───────── Pages tenant dans l'écran (variante fit) ───────── */
+@media (min-width: 1280px) and (min-height: 860px) {
+  .fit-page {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - 3rem); /* hauteur de la fenêtre moins les marges de <main> (lg:p-6) */
+    min-height: 0;
+  }
+  .fit-page > * {
+    flex-shrink: 0;
+  }
+  .fit-page > .fit-fill,
+  .fit-fill {
+    flex: 1 1 0%;
+    min-height: 0;
+  }
+  .card-scroll {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+  }
+  .page-hero.fit-compact {
+    padding: 0.875rem 1.25rem;
   }
 }

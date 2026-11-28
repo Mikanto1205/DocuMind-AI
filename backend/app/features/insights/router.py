@@ -1,19 +1,16 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.deps import require_roles
 from app.core.tenant_context import require_tenant
-from app.features.audit.service import log_action
 from app.features.insights import activity as activity_service
 from app.features.insights import learning as learning_service
 from app.features.insights import report as report_service
-from app.features.rules.models import BusinessRule
-from app.features.rules.schemas import RuleIn, RuleOut
-from app.features.users.models import User
+from app.features.rules.models import RuleSuggestion
 
 router = APIRouter(prefix="/insights", tags=["insights"])
 
@@ -45,7 +42,9 @@ def activity(
 def learning(db: Session = Depends(get_db)):
     return {
         "stats": learning_service.correction_stats(db)[:20],
-        "suggestions": learning_service.suggest_rules(db),
+        "suggestions_pending": db.query(RuleSuggestion)
+        .filter(RuleSuggestion.tenant_id == require_tenant(), RuleSuggestion.status == "en_attente")
+        .count(),
         "drift": learning_service.drift(db),
         "loop": learning_service.loop_status(db),
     }
@@ -77,41 +76,8 @@ def learning_improvements(limit: Annotated[int, Query(ge=1, le=200)] = 30, db: S
     return learning_service.improvements(db, limit=limit)
 
 
-class SuggestionDecision(BaseModel):
-    key: str = Field(min_length=3, max_length=255)
-    reason: str | None = Field(default=None, max_length=500)
-
-
-@router.post("/learning/suggestions/accept", response_model=RuleOut, status_code=201)
-def accept_suggestion(
-    body: SuggestionDecision, db: Session = Depends(get_db), admin: User = Depends(require_roles("admin"))
-):
-    """Crée la règle proposée, telle que calculée par le serveur (le client ne fournit que sa clé)."""
-    suggestion = learning_service.find_suggestion(db, body.key)
-    if suggestion is None:
-        raise HTTPException(status_code=404, detail="Suggestion introuvable ou déjà traitée")
-    try:
-        rule_in = RuleIn(**{k: suggestion[k] for k in ("doc_type", "field", "operator", "value", "severity")},
-                         name=suggestion["name"][:150])  # fmt: skip
-    except ValidationError as exc:
-        raise HTTPException(status_code=422, detail="Règle proposée invalide") from exc
-    rule = BusinessRule(tenant_id=require_tenant(), **rule_in.model_dump())
-    db.add(rule)
-    db.flush()
-    log_action(db, admin.id, "rule.create", "rule", rule.id, {"name": rule.name, "origine": "suggestion"})
-    db.commit()
-    db.refresh(rule)
-    return rule
-
-
-@router.post("/learning/suggestions/refuse", status_code=204)
-def refuse_suggestion(
-    body: SuggestionDecision, db: Session = Depends(get_db), admin: User = Depends(require_roles("admin"))
-):
-    try:
-        learning_service.refuse_suggestion(db, admin, body.key, body.reason)
-    except LookupError as exc:
-        raise HTTPException(status_code=404, detail="Suggestion introuvable ou déjà traitée") from exc
+# Les suggestions de règles se décident dans Paramètres › Règles métier (rules/router.py) : une seule
+# procédure, avec aperçu, choix ponctuel ou permanent et règle créée inactive par défaut.
 
 
 # ============================================================

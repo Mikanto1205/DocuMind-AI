@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertCircle, CheckCircle2, RotateCcw, Search, X } from "lucide-react";
 
@@ -7,6 +7,7 @@ import type { Anomaly } from "@/features/anomalies/types";
 import { useAuth } from "@/features/auth/useAuth";
 import { api, errMsg } from "@/shared/api/client";
 import { useFetch } from "@/shared/hooks/useFetch";
+import { NumberedPager } from "@/shared/components/NumberedPager";
 import { fmtDate, KIND_LABELS } from "@/shared/utils";
 
 /** Catégories des anomalies ouvertes ; « Résolues » est une vue à part (historique des résolutions). */
@@ -19,6 +20,7 @@ const TABS: [string, string, (a: Anomaly) => boolean][] = [
   ["incoh", "Incohérences", (a) => a.kind === "incoherence" || a.kind === "champ_manquant"],
 ];
 const RESOLVED = "resolved";
+const PAGE_SIZE = 4; // 2 colonnes × 2 lignes, comme Documents, Validation et Exceptions
 
 /** Minuscules et sans accents : « Résolue » se trouve aussi en tapant « resolue ». */
 const normalize = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -54,6 +56,15 @@ export default function Anomalies() {
     .sort((x, y) => (y.resolved_at ?? "").localeCompare(x.resolved_at ?? ""));
   const showResolved = tab === RESOLVED;
   const list = showResolved ? resolved : open.filter(TABS.find((t) => t[0] === tab)![2]);
+
+  // Pagination de la liste filtrée ; les compteurs des onglets restent calculés sur toutes les anomalies
+  const [page, setPage] = useState(1);
+  const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+  const visible = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  useEffect(() => setPage(1), [tab, search]); // nouvel onglet ou nouvelle recherche : première page
+  useEffect(() => {
+    setPage((p) => Math.min(p, pages)); // anomalie résolue ou rouverte : jamais de page vide
+  }, [pages]);
 
   const act = async (fn: () => Promise<unknown>) => {
     setErr("");
@@ -146,7 +157,7 @@ export default function Anomalies() {
       )}
 
       <div className="grid gap-4 lg:grid-cols-2">
-        {list.map((a) => (
+        {visible.map((a) => (
           <div key={a.id} className={`card flex flex-col gap-3 p-4 ${a.resolved ? "border-emerald-200" : ""}`}>
             <div className="flex items-start gap-3">
               {a.resolved ? (
@@ -192,6 +203,17 @@ export default function Anomalies() {
           </div>
         ))}
       </div>
+
+      {list.length > 0 && (
+        <NumberedPager
+          page={page}
+          pageSize={PAGE_SIZE}
+          total={list.length}
+          onPage={setPage}
+          noun={list.length > 1 ? "anomalies" : "anomalie"}
+          label="Pagination des anomalies"
+        />
+      )}
     </div>
   );
 }

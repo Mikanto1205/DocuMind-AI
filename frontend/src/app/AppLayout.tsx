@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   BadgeCheck,
   BarChart3,
+  BriefcaseBusiness,
   Bot,
   Braces,
   ClipboardCheck,
@@ -20,6 +21,9 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/features/auth/useAuth";
 import { api } from "@/shared/api/client";
+import { useToast } from "@/shared/components/toast/useToast";
+import { NotificationBell } from "@/features/notifications/components/NotificationBell";
+import type { NotificationPrefs } from "@/features/notifications/types";
 import type { Role } from "@/shared/types";
 import { ROLE_LABELS } from "@/shared/utils";
 
@@ -31,6 +35,7 @@ const NAV: { to: string; label: string; icon: LucideIcon; roles?: Role[]; end?: 
   { to: "/documents", label: "Documents", icon: FileText },
   { to: "/validation", label: "Validation", icon: ClipboardCheck, roles: W },
   { to: "/exceptions", label: "Exceptions", icon: ShieldAlert, roles: W, badge: true },
+  { to: "/analyses", label: "Analyses spécialisées", icon: BriefcaseBusiness, roles: S },
   { to: "/anomalies", label: "Anomalies", icon: AlertTriangle },
   { to: "/integrations", label: "Données & intégrations", icon: Braces },
   { to: "/insights", label: "Analytique", icon: BarChart3, roles: S },
@@ -55,6 +60,16 @@ export default function AppLayout() {
     const detail = /^\/documents\/[^/]+/.test(loc.pathname) ? "Détail du document" : null;
     document.title = `${detail ?? page?.label ?? "Tableau de bord"} · DocuMind AI`;
   }, [loc.pathname]);
+
+  // Préférences des messages de confirmation (familles d'événements, durée) chargées à la connexion
+  const toast = useToast();
+  useEffect(() => {
+    if (!role) return;
+    api
+      .get<NotificationPrefs>("/notifications/preferences")
+      .then((r) => toast.setPrefs({ events: r.data.events, duration: r.data.toast_duration }))
+      .catch(() => {});
+  }, [role, toast]);
 
   useEffect(() => {
     if (!role || !W.includes(role)) return;
@@ -98,13 +113,18 @@ export default function AppLayout() {
             <ScanText className="text-blue-400" size={26} />
             <span className="text-lg font-bold leading-tight">DocuMind AI</span>
           </div>
-          <button
-            className="rounded-lg p-2 hover:bg-white/10 lg:hidden"
-            onClick={() => setOpen(false)}
-            aria-label="Fermer le menu"
-          >
-            <X size={20} />
-          </button>
+          <div className="flex items-center gap-1">
+            <span className="hidden lg:inline-flex">
+              <NotificationBell />
+            </span>
+            <button
+              className="rounded-lg p-2 hover:bg-white/10 lg:hidden"
+              onClick={() => setOpen(false)}
+              aria-label="Fermer le menu"
+            >
+              <X size={20} />
+            </button>
+          </div>
         </div>
 
         <nav className="stagger flex-1 space-y-1 overflow-y-auto px-3" aria-label="Navigation principale">
@@ -170,16 +190,19 @@ export default function AppLayout() {
             <Menu size={22} />
           </button>
           <span className="font-bold text-slate-900">DocuMind AI</span>
+          <span className="ml-auto">
+            <NotificationBell tone="light" />
+          </span>
           {excCount > 0 && (
             <span
-              className="ml-auto rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white"
+              className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white"
               aria-label={`${excCount} exceptions`}
             >
               {excCount}
             </span>
           )}
         </header>
-        <main id="contenu" className="flex-1 p-4 sm:p-6 lg:p-8">
+        <main id="contenu" className="min-w-0 flex-1 p-4 sm:p-6">
           <div key={loc.pathname} className="page">
             <Outlet />
           </div>

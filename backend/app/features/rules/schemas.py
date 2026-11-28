@@ -95,3 +95,19 @@ class RuleTestIn(BaseModel):
         if (self.rule_id is None) == (self.rule is None):
             raise ValueError("Indiquez une règle enregistrée ou une règle à tester, pas les deux")
         return self
+
+
+class SuggestionAccept(BaseModel):
+    """Acceptation d'une suggestion : proposition éventuellement modifiée, portée choisie par l'administrateur."""
+
+    decision: Literal["ponctuelle", "permanente"]
+    activate: bool = False  # permanente seulement : « Activer dès maintenant », jamais implicite
+    rule: RuleIn
+
+
+class SuggestionRefuse(BaseModel):
+    reason: str | None = Field(default=None, max_length=500)
+
+
+class SuggestionPreview(BaseModel):
+    rule: RuleIn | None = None  # proposition modifiée ; sinon la proposition d'origine

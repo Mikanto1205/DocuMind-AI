@@ -1,18 +1,5 @@
 import type { Uuid } from "@/shared/types";
 
-export interface Suggestion {
-  key: string;
-  name: string;
-  doc_type: string;
-  field: string;
-  operator: string;
-  value: string | null;
-  severity: string;
-  reason: string;
-  /** Documents validés qui justifient la règle */
-  occurrences: number;
-}
-
 export interface LearningLoop {
   enabled: boolean;
   trigger: number;
@@ -36,7 +23,8 @@ export interface LearningLoop {
 
 export interface Learning {
   stats: { doc_type: string; field: string; total: number; corrections: number; error_rate: number }[];
-  suggestions: Suggestion[];
+  /** Suggestions de règles en attente (examinées dans Paramètres › Règles métier). */
+  suggestions_pending: number;
   drift: {
     series: { week: string; docs: number; avg_confidence: number | null; correction_rate: number | null }[];
     alerts: string[];

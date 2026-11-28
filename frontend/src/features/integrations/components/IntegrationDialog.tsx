@@ -1,8 +1,11 @@
 import { useState, type FormEvent } from "react";
-import { CheckCircle2, FlaskConical, Loader2, PlugZap, XCircle } from "lucide-react";
+import { CheckCircle2, FlaskConical, Loader2, PlugZap } from "lucide-react";
 import { api, errMsg } from "@/shared/api/client";
 import { Dialog } from "@/shared/components/Dialog";
+import { useToast } from "@/shared/components/toast/useToast";
+import type { ToastEvent } from "@/shared/components/toast/toastContext";
 import { fmtDate } from "@/shared/utils";
+import { useDocTypes } from "@/features/documents/hooks/useDocTypes";
 import type { Integration, TransformPreview } from "@/features/integrations/types";
 import { MappingPanel } from "@/features/integrations/components/mapping/MappingPanel";
 
@@ -64,44 +67,61 @@ function ConnectionPanel({ integ, onChanged }: { integ: Integration; onChanged: 
   const [login, setLogin] = useState(c?.source === "integration" ? (c?.login ?? "") : "");
   const [secret, setSecret] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const toast = useToast();
+  const docTypes = useDocTypes();
+  const own = new Set(integ.doc_types_own);
+  const sensitiveOk = new Set(integ.sensitive_types);
+  const sensitiveAllowed = integ.doc_types.filter((t) => integ.sensitive_known.includes(t));
 
-  const run = async (key: string, fn: () => Promise<string>) => {
+  // Confirmation par un message bref, affiché seulement après la réponse du serveur
+  const run = async (key: string, fn: () => Promise<string>, event?: ToastEvent, failure?: string) => {
     setBusy(key);
-    setMsg(null);
     try {
-      setMsg({ ok: true, text: await fn() });
+      toast.success(await fn(), { event });
       onChanged();
     } catch (x) {
-      setMsg({ ok: false, text: errMsg(x) });
+      toast.error(failure ?? "Impossible d'enregistrer les modifications.", { detail: errMsg(x) });
     } finally {
       setBusy(null);
     }
   };
   const save = (e: FormEvent) => {
     e.preventDefault();
-    run("save", async () => {
-      await api.put(`/integrations/${integ.id}/connection`, {
-        name: name.trim(),
-        url: url.trim(),
-        ...(integ.kind === "odoo" ? { database: database.trim(), login: login.trim() } : {}),
-        ...(secret.trim() ? { secret: secret.trim() } : {}),
-      });
-      setSecret("");
-      return "Connexion enregistrée. Testez-la avant d'activer l'intégration.";
-    });
+    run(
+      "save",
+      async () => {
+        await api.put(`/integrations/${integ.id}/connection`, {
+          name: name.trim(),
+          url: url.trim(),
+          ...(integ.kind === "odoo" ? { database: database.trim(), login: login.trim() } : {}),
+          ...(secret.trim() ? { secret: secret.trim() } : {}),
+        });
+        setSecret("");
+        return "Configuration mise à jour. Testez la connexion avant d'activer l'intégration.";
+      },
+      "enregistrement",
+    );
   };
   const test = () =>
-    run("test", async () => {
-      const r = await api.post<{ ok: boolean; message: string }>(`/integrations/${integ.id}/test`);
-      if (!r.data.ok) throw new Error(r.data.message);
-      return r.data.message;
-    });
+    run(
+      "test",
+      async () => {
+        const r = await api.post<{ ok: boolean; message: string }>(`/integrations/${integ.id}/test`);
+        if (!r.data.ok) throw new Error(r.data.message);
+        return r.data.message;
+      },
+      undefined,
+      "Échec de connexion. Vérifiez vos informations.",
+    );
   const toggle = (body: object, text: string) =>
-    run("toggle", async () => {
-      await api.patch(`/integrations/${integ.id}`, body);
-      return text;
-    });
+    run(
+      "toggle",
+      async () => {
+        await api.patch(`/integrations/${integ.id}`, body);
+        return text;
+      },
+      "activation",
+    );
 
   return (
     <div className="space-y-4 text-sm">
@@ -195,19 +215,6 @@ function ConnectionPanel({ integ, onChanged }: { integ: Integration; onChanged: 
         </div>
       </form>
 
-      {msg && (
-        <p
-          role={msg.ok ? "status" : "alert"}
-          className={`flex items-start gap-2 rounded-lg px-3 py-2 ${msg.ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-800"}`}
-        >
-          {msg.ok ? (
-            <CheckCircle2 size={16} className="mt-0.5 shrink-0" aria-hidden />
-          ) : (
-            <XCircle size={16} className="mt-0.5 shrink-0" aria-hidden />
-          )}
-          {msg.text}
-        </p>
-      )}
       {c?.missing.length ? (
         <p className="text-amber-800">À renseigner : {c.missing.join(", ")}.</p>
       ) : (
@@ -255,7 +262,7 @@ function ConnectionPanel({ integ, onChanged }: { integ: Integration; onChanged: 
               onChange={(e) =>
                 toggle(
                   { auto_send: e.target.checked },
-                  e.target.checked ? "Envoi automatique activé." : "Envoi automatique désactivé.",
+                  e.target.checked ? "Envoi automatique activé avec succès." : "Envoi automatique désactivé.",
                 )
               }
             />
@@ -263,6 +270,59 @@ function ConnectionPanel({ integ, onChanged }: { integ: Integration; onChanged: 
           </label>
         )}
       </div>
+
+      <fieldset className="space-y-2 border-t border-slate-100 pt-3">
+        <legend className="font-medium text-slate-700">Types de documents autorisés</legend>
+        <p className="text-xs text-slate-600">
+          Seuls ces types peuvent être envoyés, à la main ou automatiquement.
+          {integ.doc_types.length === 0 && " Aucun type choisi : aucun envoi possible pour l'instant."}
+        </p>
+        <div className="grid gap-1 sm:grid-cols-3">
+          {docTypes.map(([k, label]) => {
+            const fromTemplate = integ.template_doc_type === k;
+            return (
+              <label key={k} className="flex items-center gap-2 text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={fromTemplate || own.has(k)}
+                  disabled={!!busy || fromTemplate}
+                  onChange={(e) => {
+                    const next = new Set(own);
+                    if (e.target.checked) next.add(k);
+                    else next.delete(k);
+                    toggle({ doc_types: [...next] }, "Types de documents autorisés mis à jour.");
+                  }}
+                />
+                {label}
+                {fromTemplate && <span className="text-xs text-slate-500">(modèle associé)</span>}
+              </label>
+            );
+          })}
+        </div>
+        {sensitiveAllowed.length > 0 && (
+          <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5">
+            <p className="text-xs font-medium text-amber-900">
+              Données personnelles ou financières sensibles : bloquées sauf autorisation explicite.
+            </p>
+            {sensitiveAllowed.map((t) => (
+              <label key={t} className="mt-1 flex items-center gap-2 text-xs text-amber-900">
+                <input
+                  type="checkbox"
+                  checked={sensitiveOk.has(t)}
+                  disabled={!!busy}
+                  onChange={(e) => {
+                    const next = new Set(sensitiveOk);
+                    if (e.target.checked) next.add(t);
+                    else next.delete(t);
+                    toggle({ sensitive_types: [...next] }, "Autorisation des données sensibles mise à jour.");
+                  }}
+                />
+                J'autorise la transmission des champs choisis pour : {docTypes.find(([k]) => k === t)?.[1] ?? t}
+              </label>
+            ))}
+          </div>
+        )}
+      </fieldset>
     </div>
   );
 }

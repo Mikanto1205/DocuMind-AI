@@ -17,8 +17,10 @@ from app.features.users.models import User
 router = APIRouter(prefix="/documents", tags=["preview"])
 
 
-def _load(db: Session, doc_id: UUID) -> tuple[Document, bytes]:
-    doc = get_owned(db, Document, doc_id, "Document introuvable")
+def _load(db: Session, doc_id: UUID, user: User) -> tuple[Document, bytes]:
+    from app.features.documents.access import ensure_access
+
+    doc = ensure_access(user, get_owned(db, Document, doc_id, "Document introuvable"))
     try:
         return doc, read_file(doc.stored_path)
     except FileNotFoundError:
@@ -27,7 +29,7 @@ def _load(db: Session, doc_id: UUID) -> tuple[Document, bytes]:
 
 @router.get("/{doc_id}/pages")
 def page_count(doc_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    doc, data = _load(db, doc_id)
+    doc, data = _load(db, doc_id, user)
     if doc.mime_type == "application/pdf":
         with fitz.open(stream=data, filetype="pdf") as pdf:
             n = len(pdf)
@@ -39,7 +41,7 @@ def page_count(doc_id: UUID, db: Session = Depends(get_db), user: User = Depends
 
 @router.get("/{doc_id}/preview/{page}")
 def preview(doc_id: UUID, page: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    doc, data = _load(db, doc_id)
+    doc, data = _load(db, doc_id, user)
     if page < 1 or page > settings.MAX_PAGES:
         raise HTTPException(status_code=404, detail="Page introuvable")
     if doc.mime_type == "application/pdf":

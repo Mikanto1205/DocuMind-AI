@@ -2,8 +2,8 @@ import { useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import AuditTab from "@/features/settings/components/AuditTab";
 import RulesTab from "@/features/settings/components/RulesTab";
-import SystemTab from "@/features/settings/components/SystemTab";
 import UsersTab from "@/features/settings/components/UsersTab";
+import { NotificationSettings } from "@/features/notifications/components/NotificationSettings";
 import { useAuth } from "@/features/auth/useAuth";
 import type { Role } from "@/shared/types";
 
@@ -11,7 +11,11 @@ const ALL: { key: string; label: string; roles: Role[] }[] = [
   { key: "users", label: "Utilisateurs & rôles", roles: ["admin"] },
   { key: "rules", label: "Règles métier", roles: ["admin", "superviseur"] },
   { key: "audit", label: "Journal d'audit", roles: ["admin", "auditeur"] },
-  { key: "system", label: "OCR & IA", roles: ["admin", "superviseur"] },
+  {
+    key: "notifications",
+    label: "Notifications d'événements et d'alertes",
+    roles: ["admin", "superviseur", "auditeur"],
+  },
 ];
 
 export default function Settings() {
@@ -33,11 +37,11 @@ export default function Settings() {
   }, [searchParams, tabs, tab]);
 
   return (
-    <div className="space-y-5">
-      <div className="page-hero">
-        <h1 className="relative z-10 text-2xl font-bold">Paramètres</h1>
+    <div className="fit-page space-y-5 fit:space-y-3">
+      <div className="page-hero fit-compact">
+        <h1 className="relative z-10 text-2xl font-bold fit:text-xl">Paramètres</h1>
         <p className="relative z-10 mt-1 text-sm text-blue-100">
-          Comptes, règles métier, audit et état des moteurs OCR / IA.
+          Comptes, règles métier, journal d'audit et notifications.
         </p>
       </div>
       <div className="flex gap-2 overflow-x-auto" role="tablist">
@@ -53,11 +57,16 @@ export default function Settings() {
           </button>
         ))}
       </div>
-      <div key={tab} className="animate-fade">
+      <div
+        key={tab}
+        role="tabpanel"
+        tabIndex={0}
+        className="fit-fill card-scroll animate-fade fit:-mx-1 fit:px-1 fit:pb-1"
+      >
         {tab === "users" && <UsersTab />}
         {tab === "rules" && <RulesTab canEdit={user!.role === "admin"} />}
         {tab === "audit" && <AuditTab />}
-        {tab === "system" && <SystemTab />}
+        {tab === "notifications" && <NotificationSettings />}
       </div>
     </div>
   );

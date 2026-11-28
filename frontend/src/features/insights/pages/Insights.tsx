@@ -18,9 +18,9 @@ export default function Insights() {
   const [tab, setTab] = useState("activity"); // <-- Modifié ici
 
   return (
-    <div className="space-y-5">
-      <div className="page-hero">
-        <h1 className="relative z-10 flex items-center gap-2 text-2xl font-bold">
+    <div className="fit-page space-y-5 fit:space-y-3">
+      <div className="page-hero fit-compact">
+        <h1 className="relative z-10 flex items-center gap-2 text-2xl font-bold fit:text-xl">
           <TrendingUp size={26} />
           Analytique & activité documentaire
         </h1>
@@ -41,7 +41,12 @@ export default function Insights() {
           </button>
         ))}
       </div>
-      <div key={tab} className="animate-fade">
+      <div
+        key={tab}
+        role="tabpanel"
+        tabIndex={0}
+        className="fit-fill card-scroll animate-fade fit:-mx-1 fit:px-1 fit:pb-1"
+      >
         {/* Modifié ici */}
         {tab === "activity" && <ActivityTab />}
         {tab === "learning" && canLearn && <LearningTab />}

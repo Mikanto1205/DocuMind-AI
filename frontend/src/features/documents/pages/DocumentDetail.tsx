@@ -13,6 +13,8 @@ import StatusBadge from "@/shared/components/StatusBadge";
 import { useAuth } from "@/features/auth/useAuth";
 import { useFetch } from "@/shared/hooks/useFetch";
 import { api, errMsg } from "@/shared/api/client";
+import { useToast } from "@/shared/components/toast/useToast";
+import type { ToastEvent } from "@/shared/components/toast/toastContext";
 import { ResolutionNote } from "@/features/anomalies/components/ResolutionNote";
 import type { DocumentDetail as Detail, LinkItem } from "@/features/documents/types";
 import {
@@ -63,7 +65,7 @@ export default function DocumentDetail() {
   const [values, setValues] = useState<Record<string, string>>({});
   const [active, setActive] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const toast = useToast();
   const json = useFetch<Record<string, unknown>>(tab === "json" ? `/documents/${id}/json` : null);
   const links = useFetch<LinkItem[]>(tab === "anomalies" ? `/documents/${id}/links` : null);
 
@@ -87,15 +89,15 @@ export default function DocumentDetail() {
   const blocking = doc.anomalies.filter((a) => !a.resolved && a.severity === "haute").length;
   const operatorLocked = user?.role === "operateur" && editable && (doc.escalated || blocking > 0);
 
-  const run = async (fn: () => Promise<unknown>, ok: string) => {
+  // Message de confirmation affiché après la réponse du serveur (succès) ou avec son explication (échec)
+  const run = async (fn: () => Promise<unknown>, ok: string, event: ToastEvent = "modification") => {
     setBusy(true);
-    setMsg(null);
     try {
       await fn();
       await reload();
-      setMsg({ ok: true, text: ok });
+      toast.success(ok, { event });
     } catch (e) {
-      setMsg({ ok: false, text: errMsg(e) });
+      toast.error("Impossible d'enregistrer les modifications.", { detail: errMsg(e) });
     } finally {
       setBusy(false);
     }
@@ -107,19 +109,20 @@ export default function DocumentDetail() {
     run(async () => {
       if (dirty.length) await save();
       await api.post(`/documents/${id}/validate`);
-    }, "Document validé ✔");
-  const onSave = () => run(save, "Corrections enregistrées");
+    }, "Document validé avec succès.");
+  const onSave = () => run(save, "Corrections enregistrées.", "enregistrement");
   const onReject = () => {
     const reason = window.prompt("Motif du rejet ?");
-    if (reason !== null) run(() => api.post(`/documents/${id}/reject`, { reason }), "Document rejeté");
+    if (reason !== null) run(() => api.post(`/documents/${id}/reject`, { reason }), "Document rejeté.");
   };
   const onDelete = async () => {
     if (!window.confirm("Supprimer définitivement ce document et ses données (RGPD) ?")) return;
     try {
       await api.delete(`/documents/${id}`);
+      toast.success("Document supprimé avec succès.", { event: "suppression" });
       nav("/documents");
     } catch (e) {
-      setMsg({ ok: false, text: errMsg(e) });
+      toast.error("Impossible de supprimer le document.", { detail: errMsg(e) });
     }
   };
 
@@ -194,7 +197,7 @@ export default function DocumentDetail() {
             <button
               className="btn-secondary"
               disabled={busy || processing}
-              onClick={() => run(() => api.post(`/documents/${id}/reprocess`), "Retraitement lancé")}
+              onClick={() => run(() => api.post(`/documents/${id}/reprocess`), "Retraitement lancé.")}
             >
               <RefreshCw size={16} />
               Retraiter
@@ -239,14 +242,6 @@ export default function DocumentDetail() {
           {doc.escalated
             ? "Ce document est escaladé : seul un superviseur peut le valider."
             : `${blocking} anomalie(s) critique(s) bloquent la validation. Corrigez les champs concernés, ou escaladez le document depuis l'onglet « Échanges ».`}
-        </div>
-      )}
-      {msg && (
-        <div
-          role="status"
-          className={`animate-fade rounded-xl px-4 py-3 text-sm ${msg.ok ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}
-        >
-          {msg.text}
         </div>
       )}
 

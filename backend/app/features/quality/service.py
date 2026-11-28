@@ -19,7 +19,6 @@ from app.features.extraction.doctypes import EXTRA_TYPES
 from app.features.extraction.heuristics import heuristic_extract
 from app.features.extraction.llm import extract_with_llm
 from app.features.extraction.llm_guard import LLMBlocked
-from app.features.notifications.models import Notification
 from app.features.quality.models import ReferenceCase, ReferenceRun
 from app.features.rules.service import parse_date, to_number
 
@@ -277,24 +276,26 @@ def _learning_verdict(db: Session, run: ReferenceRun, details: list, tid: int) -
         tenant_id=tid,
     )
     delta_txt = f" (écart {out['delta']:+.1f} pts)" if out else ""
-    db.add(
-        Notification(
-            tenant_id=tid,
-            kind="apprentissage",
-            severity="info" if promoted else "haute",
-            title="Nouveaux exemples d'apprentissage en production"
-            if promoted
-            else "Apprentissage refusé : régression",
-            message=(
-                f"Évaluation {str(run.uuid)[:8]} : précision {run.precision} %{delta_txt}. "
-                + (
-                    "Les documents validés récemment servent désormais d'exemples à l'IA."
-                    if promoted
-                    else "La version précédente des exemples reste en production ; vérifiez les dernières corrections."
-                )
-            ),
-            payload={"run_id": str(run.uuid), **out},
-        )
+    from app.features.notifications.service import publish
+
+    publish(
+        db,
+        tid,
+        category="qualite",
+        type="evenement",
+        priority="info" if promoted else "elevee",
+        title="Nouveaux exemples d'apprentissage en production" if promoted else "Apprentissage refusé : régression",
+        message=(
+            f"Évaluation {str(run.uuid)[:8]} : précision {run.precision} %{delta_txt}. "
+            + (
+                "Les documents validés récemment servent désormais d'exemples à l'IA."
+                if promoted
+                else "La version précédente des exemples reste en production ; vérifiez les dernières corrections."
+            )
+        ),
+        link="/quality",
+        dedup_key=f"qualite:apprentissage:{run.uuid}",
+        payload={"run_id": str(run.uuid), **out},
     )
     return out
 

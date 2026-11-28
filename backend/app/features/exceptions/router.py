@@ -39,10 +39,13 @@ def _reasons(d: Document) -> list[str]:
     return r
 
 
-def _collect(db: Session, tid: int) -> list[dict]:
+def _collect(db: Session, tid: int, user: User) -> list[dict]:
+    from app.features.documents.access import hidden_ids
+
+    hidden = hidden_ids(db, tid, user)  # documents sensibles : ni nom ni compteur pour les rôles sans accès
     docs = (
         db.query(Document)
-        .filter(Document.tenant_id == tid, Document.status.in_(["a_valider", "erreur"]))
+        .filter(Document.tenant_id == tid, Document.status.in_(["a_valider", "erreur"]), Document.id.notin_(hidden))
         .options(
             selectinload(Document.anomalies),
             selectinload(Document.assignee),
@@ -96,13 +99,13 @@ def _collect(db: Session, tid: int) -> list[dict]:
 
 @router.get("/exceptions")
 def list_exceptions(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    return _collect(db, require_tenant())[:300]
+    return _collect(db, require_tenant(), user)[:300]
 
 
 @router.get("/exceptions/summary")
 def summary(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     tid = require_tenant()
-    items = _collect(db, tid)
+    items = _collect(db, tid, user)
     counts = Counter(r for i in items for r in i["reasons"])
     return {
         "total": len(items),
@@ -123,8 +126,10 @@ def assignees(db: Session = Depends(get_db), user: User = Depends(require_roles(
     return [{"id": str(u.uuid), "full_name": u.full_name, "role": u.role} for u in users]
 
 
-def _doc(db: Session, doc_id: UUID, tid: int) -> Document:
-    return get_owned(db, Document, doc_id, "Document introuvable")
+def _doc(db: Session, doc_id: UUID, tid: int, user: User) -> Document:
+    from app.features.documents.access import ensure_access
+
+    return ensure_access(user, get_owned(db, Document, doc_id, "Document introuvable"))
 
 
 def _note(db: Session, doc: Document, user: User, kind: str, text: str) -> DocumentComment:
@@ -143,7 +148,7 @@ def _note(db: Session, doc: Document, user: User, kind: str, text: str) -> Docum
 @router.post("/documents/{doc_id}/comments", response_model=CommentOut, status_code=201)
 def comment(doc_id: UUID, body: CommentIn, db: Session = Depends(get_db), user: User = Depends(require_roles(*WRITE))):
     tid = require_tenant()
-    c = _note(db, _doc(db, doc_id, tid), user, "commentaire", body.text.strip())
+    c = _note(db, _doc(db, doc_id, tid, user), user, "commentaire", body.text.strip())
     db.commit()
     db.refresh(c)
     return c
@@ -152,7 +157,7 @@ def comment(doc_id: UUID, body: CommentIn, db: Session = Depends(get_db), user: 
 @router.post("/documents/{doc_id}/assign")
 def assign(doc_id: UUID, body: AssignIn, db: Session = Depends(get_db), user: User = Depends(require_roles(*WRITE))):
     tid = require_tenant()
-    doc = _doc(db, doc_id, tid)
+    doc = _doc(db, doc_id, tid, user)
     if user.role == "operateur" and body.user_id not in (None, user.uuid):
         raise HTTPException(status_code=403, detail="Un opérateur ne peut s'assigner que lui-même")
     target = None
@@ -171,7 +176,7 @@ def escalate(
     doc_id: UUID, body: EscalateIn, db: Session = Depends(get_db), user: User = Depends(require_roles(*WRITE))
 ):
     tid = require_tenant()
-    doc = _doc(db, doc_id, tid)
+    doc = _doc(db, doc_id, tid, user)
     if doc.status in ("valide", "integre", "rejete"):
         raise HTTPException(status_code=409, detail="Document déjà clôturé")
     if not body.escalate and user.role not in SUP:
@@ -188,7 +193,10 @@ def escalate(
 @router.get("/documents/{doc_id}/links")
 def links(doc_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     tid = require_tenant()
-    doc = _doc(db, doc_id, tid)
+    doc = _doc(db, doc_id, tid, user)
+    from app.features.documents.access import hidden_ids
+
+    hidden = hidden_ids(db, tid, user)  # documents liés sensibles : invisibles pour les rôles sans accès
     return [
         {
             "id": str(d.uuid),
@@ -199,5 +207,5 @@ def links(doc_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_
             "montant_ttc": field_value(d, "montant_ttc"),
         }
         for d in related_documents(db, doc)
-        if d.tenant_id == tid
+        if d.tenant_id == tid and d.id not in hidden
     ]

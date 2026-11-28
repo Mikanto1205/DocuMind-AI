@@ -137,6 +137,9 @@ def list_for(
         .group_by(ConversationDocument.conversation_id)
         .all()
     ) if ids else {}  # fmt: skip
+    from app.features.documents.access import hidden_marks
+
+    hidden, marks = hidden_marks(db, tid, user)
     # Aperçu : dernier message de chaque conversation (une requête)
     last_ids = (
         db.query(func.max(ConversationMessage.id))
@@ -151,8 +154,54 @@ def list_for(
         "total": total,
         "page": max(page, 1),
         "size": size,
-        "items": [summary(c, counts.get(c.id, 0), docs.get(c.id, 0), last.get(c.id)) for c in convs],
+        "items": [
+            summary(
+                c,
+                counts.get(c.id, 0),
+                docs.get(c.id, 0),
+                last.get(c.id),
+                masked=bool(last.get(c.id)) and is_masked(last[c.id], hidden, marks),
+            )
+            for c in convs
+        ],
     }
+
+
+MASKED = (
+    "Réponse masquée : elle s'appuie sur des documents auxquels votre rôle n'a pas accès "
+    "(données personnelles ou financières sensibles)."
+)
+
+
+QUESTION_MASKED = "Question masquée : elle porte sur des documents auxquels votre rôle n'a pas accès."
+TITLE_MASKED = "Conversation (titre masqué)"
+
+
+def is_masked(m: ConversationMessage, hidden: set[str], marks: frozenset[str] = frozenset()) -> bool:
+    """Réponse qui cite un document que le lecteur ne peut pas voir (jamais modifiée en base : masquée à la lecture).
+    Réponse sans source enregistrée (ancienne réponse) : masquée seulement si elle nomme un document masqué."""
+    if not hidden or m.role != "ai":
+        return False
+    sources = (m.data or {}).get("sources") or []
+    if sources:
+        return any(s.get("id") in hidden for s in sources)
+    from app.features.documents.access import mentions
+
+    return mentions(m.text, marks)
+
+
+def masked_flags(messages: list[ConversationMessage], hidden: set[str], marks: frozenset[str], author: bool) -> list:
+    """Messages à masquer pour ce lecteur. Une question l'est si sa réponse est masquée ou si elle nomme un
+    document masqué, sauf pour son auteur (il connaît sa propre question). Les autres restent visibles."""
+    from app.features.documents.access import mentions
+
+    flags = [is_masked(m, hidden, marks) for m in messages]
+    if hidden and not author:
+        for i, m in enumerate(messages):
+            if m.role == "user":
+                answered = i + 1 < len(messages) and messages[i + 1].role == "ai" and flags[i + 1]
+                flags[i] = answered or mentions(m.text, marks)
+    return flags
 
 
 def _preview(m: ConversationMessage | None) -> str | None:
@@ -164,7 +213,9 @@ def _preview(m: ConversationMessage | None) -> str | None:
     return text if len(text) <= PREVIEW_LEN else text[:PREVIEW_LEN].rsplit(" ", 1)[0] + "…"
 
 
-def summary(c: Conversation, messages: int, documents: int, last: ConversationMessage | None = None) -> dict:
+def summary(
+    c: Conversation, messages: int, documents: int, last: ConversationMessage | None = None, masked: bool = False
+) -> dict:
     return {
         "id": c.uuid,
         "title": c.title,
@@ -175,7 +226,7 @@ def summary(c: Conversation, messages: int, documents: int, last: ConversationMe
         "pinned": c.pinned,
         "archived": c.archived_at is not None,
         "shared": c.shared,
-        "preview": _preview(last),
+        "preview": MASKED if masked else _preview(last),
         "last_role": last.role if last else None,
     }
 
@@ -222,7 +273,10 @@ def detail(db: Session, conv: Conversation, user: User) -> dict:
         .order_by(ConversationDocument.added_at)
         .all()
     )
-    alive = {str(link.document.uuid) for link in links}
+    from app.features.documents.access import hidden_marks, mentions
+
+    hidden, marks = hidden_marks(db, conv.tenant_id, user)
+    alive = {str(link.document.uuid) for link in links if link.document is not None}
     cited = {s["id"] for m in conv.messages for s in ((m.data or {}).get("sources") or [])}
     if cited - alive:  # source citée avant l'ajout des liens, ou document d'un message plus ancien
         uuids = [UUID(s) for s in cited - alive if re.fullmatch(r"[0-9a-f-]{36}", s)]
@@ -230,17 +284,29 @@ def detail(db: Session, conv: Conversation, user: User) -> dict:
             str(u)
             for (u,) in db.query(Document.uuid).filter(Document.tenant_id == conv.tenant_id, Document.uuid.in_(uuids))
         }
-    messages = []
-    for m in conv.messages:
+    author = conv.user_id == user.id
+    flags = masked_flags(list(conv.messages), hidden, marks, author)
+    messages, masked = [], 0
+    for m, hide in zip(conv.messages, flags, strict=True):
+        if hide:  # partagée par un rôle autorisé : le contenu ne sort pas pour ce lecteur
+            masked += 1
+            text = MASKED if m.role == "ai" else QUESTION_MASKED
+            messages.append({"role": m.role, "text": text, "data": None, "created_at": m.created_at})
+            continue
         data = dict(m.data) if m.data else None
         if data and data.get("sources"):
             data["sources"] = [s for s in data["sources"] if s["id"] in alive]
         messages.append({"role": m.role, "text": m.text, "data": data, "created_at": m.created_at})
+    head = summary(conv, len(conv.messages), len(links))
+    first = next((i for i, m in enumerate(conv.messages) if m.role == "user"), None)
+    if not author and (mentions(conv.title, marks) or (first is not None and flags[first])):
+        head["title"] = TITLE_MASKED  # le titre reprend la première question
     return {
-        **summary(conv, len(conv.messages), len(links)),
-        "owner": conv.user_id == user.id,
+        **head,
+        "owner": author,
+        "masked": masked,
         "messages": messages,
-        "documents": [_document(link) for link in links],
+        "documents": [_document(link) for link in links if link.document is not None],
     }
 
 

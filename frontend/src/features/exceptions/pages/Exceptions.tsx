@@ -3,12 +3,14 @@ import { Link } from "react-router-dom";
 import { AlertOctagon, CheckCircle2, Clock, ShieldAlert, UserCheck, UserX } from "lucide-react";
 import RiskBadge from "@/shared/components/RiskBadge";
 import StatusBadge from "@/shared/components/StatusBadge";
+import { NumberedPager } from "@/shared/components/NumberedPager";
 import { useAuth } from "@/features/auth/useAuth";
 import { useFetch } from "@/shared/hooks/useFetch";
 import { api, errMsg } from "@/shared/api/client";
 import type { ExceptionItem } from "@/features/exceptions/types";
 import { fmtDate, REASON_LABELS, typeLabel } from "@/shared/utils";
 
+const PAGE_SIZE = 4;
 const TONE: Record<string, string> = {
   erreur: "bg-red-100 text-red-700",
   escalade: "bg-fuchsia-100 text-fuchsia-700",
@@ -49,8 +51,17 @@ export default function Exceptions() {
   );
   const count = (r: string) => (data ?? []).filter((i) => i.reasons.includes(r)).length;
 
+  // 4 cartes par page (2 colonnes × 2 lignes) ; les compteurs des filtres restent calculés sur toute la file
+  const [page, setPage] = useState(1);
+  const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+  const visible = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  useEffect(() => setPage(1), [reason, mine]); // nouvelle catégorie ou « Mes dossiers » : première page
+  useEffect(() => {
+    setPage((p) => Math.min(p, pages)); // file raccourcie (dossier traité, actualisation) : jamais de page vide
+  }, [pages]);
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <div className="page-hero">
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -97,9 +108,9 @@ export default function Exceptions() {
         </div>
       )}
 
-      <div className="stagger grid gap-4 xl:grid-cols-2">
-        {list.map((i) => (
-          <div key={i.id} className={`card flex flex-col gap-3 p-4 ${i.escalated ? "border-fuchsia-300" : ""}`}>
+      <div className="stagger grid gap-3 xl:grid-cols-2">
+        {visible.map((i) => (
+          <div key={i.id} className={`card flex flex-col gap-2 px-4 py-3 ${i.escalated ? "border-fuchsia-300" : ""}`}>
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <Link
@@ -109,32 +120,39 @@ export default function Exceptions() {
                 >
                   {i.filename}
                 </Link>
-                <p className="text-xs text-slate-500">
-                  {typeLabel(i.doc_type)} · {fmtDate(i.created_at)}
-                </p>
+                {/* Type, date, catégorie et score de fraude sur une même ligne (carte compacte) */}
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="text-xs text-slate-500">
+                    {typeLabel(i.doc_type)} · {fmtDate(i.created_at)}
+                  </span>
+                  {i.reasons.map((r) => (
+                    <span key={r} className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${TONE[r]}`}>
+                      {REASON_LABELS[r]}
+                    </span>
+                  ))}
+                  {i.fraud_score > 0 && <RiskBadge score={i.fraud_score} compact />}
+                </div>
               </div>
               <StatusBadge status={i.status} />
             </div>
 
-            <div className="flex flex-wrap gap-1.5">
-              {i.reasons.map((r) => (
-                <span key={r} className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${TONE[r]}`}>
-                  {REASON_LABELS[r]}
-                </span>
-              ))}
-              {i.fraud_score > 0 && <RiskBadge score={i.fraud_score} compact />}
-            </div>
-
+            {/* Une ligne chacun : texte complet au survol (et dans le document) */}
             {i.error_message && (
-              <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{i.error_message}</p>
+              <p className="truncate rounded-md bg-red-50 px-2.5 py-1 text-xs text-red-700" title={i.error_message}>
+                {i.error_message}
+              </p>
             )}
             {i.last_comment && (
-              <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600" dir="auto">
+              <p
+                className="truncate rounded-md bg-slate-50 px-2.5 py-1 text-xs text-slate-600"
+                dir="auto"
+                title={`${i.last_comment.user} : ${i.last_comment.text}`}
+              >
                 <span className="font-medium">{i.last_comment.user} :</span> {i.last_comment.text}
               </p>
             )}
 
-            <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+            <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2">
               <span className="flex items-center gap-1 text-xs text-slate-500">
                 <Clock size={12} />
                 {i.assigned_to_name ?? "Non assigné"}
@@ -182,6 +200,17 @@ export default function Exceptions() {
           </div>
         ))}
       </div>
+
+      {list.length > 0 && (
+        <NumberedPager
+          page={page}
+          pageSize={PAGE_SIZE}
+          total={list.length}
+          onPage={setPage}
+          noun={list.length > 1 ? "exceptions" : "exception"}
+          label="Pagination des exceptions"
+        />
+      )}
     </div>
   );
 }

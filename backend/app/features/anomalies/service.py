@@ -261,6 +261,10 @@ def refresh_anomalies(db: Session, doc: Document, cascade: bool = True) -> None:
 
     values = {f.name: f.value for f in doc.fields}
     rules = db.query(BusinessRule).filter(BusinessRule.tenant_id == doc.tenant_id, BusinessRule.active.is_(True)).all()
+    # Suggestions acceptées « pour ce document seulement » : contrôlées ici, jamais enregistrées comme règles
+    from app.features.rules.suggestions import punctual_rules
+
+    rules = [*rules, *punctual_rules(db, doc)]
     for issue in evaluate(doc.doc_type, values, rules) + detect(db, doc) + reconcile(db, doc):
         if (issue["kind"], issue["message"]) in resolved:
             continue

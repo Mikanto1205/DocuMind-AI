@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { AlertTriangle, Download, Loader2, RefreshCw, Save, Undo2 } from "lucide-react";
 import { api, errDetail } from "@/shared/api/client";
 import { ConfirmDialog } from "@/shared/components/Dialog";
+import { useToast } from "@/shared/components/toast/useToast";
 import { fmtDate } from "@/shared/utils";
 import type { IntegrationMapping, MappingRow } from "@/features/integrations/types";
 import { Messages, RowsEditor } from "@/features/integrations/components/mapping/RowsEditor";
@@ -11,6 +12,7 @@ const same = (a: MappingRow[], b: MappingRow[]) => JSON.stringify(a) === JSON.st
 
 /** Correspondances d'une intégration : modèle de départ, adaptations propres, actualisation explicite. */
 export function MappingPanel({ integId, onSaved }: { integId: string; onSaved: (message: string) => void }) {
+  const toast = useToast();
   const [m, setM] = useState<IntegrationMapping | null>(null);
   const [rows, setRows] = useState<MappingRow[]>([]);
   const [choice, setChoice] = useState("");
@@ -56,11 +58,13 @@ export function MappingPanel({ integId, onSaved }: { integId: string; onSaved: (
       const text = refresh
         ? "Correspondances actualisées depuis le modèle."
         : "Correspondances du modèle chargées et enregistrées.";
-      setResult({ ok: true, text, errors: [], warnings: r.data.warnings });
+      toast.success(text, { event: "enregistrement" });
+      setResult(r.data.warnings.length ? { ok: true, text, errors: [], warnings: r.data.warnings } : null);
       onSaved(text);
     } catch (x) {
       const d = errDetail(x);
-      setResult({ ok: false, text: d.message, errors: d.errors, warnings: [] });
+      toast.error("Impossible d'enregistrer les modifications.", { detail: d.message });
+      setResult(d.errors.length ? { ok: false, text: d.message, errors: d.errors, warnings: [] } : null);
     } finally {
       setBusy(false);
     }
@@ -74,16 +78,25 @@ export function MappingPanel({ integId, onSaved }: { integId: string; onSaved: (
     try {
       const r = await api.put<{ warnings: string[] }>(`/integrations/${integId}/mapping`, { rows });
       await load();
-      setResult({
-        ok: true,
-        text: "Correspondances de l'intégration enregistrées. Le modèle d'origine n'est pas modifié.",
-        errors: [],
-        warnings: r.data.warnings,
+      toast.success("Mapping enregistré avec succès.", {
+        event: "enregistrement",
+        detail: "Le modèle d'origine n'est pas modifié.",
       });
+      setResult(
+        r.data.warnings.length
+          ? {
+              ok: true,
+              text: "Mapping enregistré, avec des points d'attention.",
+              errors: [],
+              warnings: r.data.warnings,
+            }
+          : null,
+      );
       onSaved("Correspondances enregistrées.");
     } catch (x) {
       const d = errDetail(x);
-      setResult({ ok: false, text: d.message, errors: d.errors, warnings: [] });
+      toast.error("Impossible d'enregistrer les modifications.", { detail: d.message });
+      setResult(d.errors.length ? { ok: false, text: d.message, errors: d.errors, warnings: [] } : null);
     } finally {
       setBusy(false);
     }

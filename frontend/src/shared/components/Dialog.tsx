@@ -16,7 +16,11 @@ export function Dialog({
 }) {
   const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    // Fenêtres superposées : Échap ne ferme que celle du dessus (la dernière ouverte)
+    const onKey = (e: KeyboardEvent) => {
+      const all = document.querySelectorAll("[role=dialog]");
+      if (e.key === "Escape" && all[all.length - 1] === panel.current) onClose();
+    };
     document.addEventListener("keydown", onKey);
     panel.current?.focus();
     return () => document.removeEventListener("keydown", onKey);

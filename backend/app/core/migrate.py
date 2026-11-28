@@ -129,6 +129,27 @@ STATEMENTS = [
     "CREATE INDEX IF NOT EXISTS ix_notifications_doc     ON notifications (document_id)",
     "CREATE INDEX IF NOT EXISTS ix_notifications_kind    ON notifications (kind)",
     "CREATE INDEX IF NOT EXISTS ix_notifications_created ON notifications (created_at)",
+    # ─── Notifications centralisées : type, catégorie, priorité, lien, déduplication, audience par rôle ───
+    "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS type VARCHAR(10) NOT NULL DEFAULT 'alerte'",
+    "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS category VARCHAR(20)",
+    "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS priority VARCHAR(10) NOT NULL DEFAULT 'info'",
+    "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS link VARCHAR(300)",
+    "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS dedup_key VARCHAR(200)",
+    "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS audience VARCHAR(80)",
+    "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ",
+    "CREATE INDEX IF NOT EXISTS ix_notifications_category ON notifications (category)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS ux_notifications_dedup ON notifications (tenant_id, dedup_key)",
+    # ─── Règles métier : origine (manuelle / suggestion acceptée) ; suggestions en table rule_suggestions ───
+    "ALTER TABLE business_rules ADD COLUMN IF NOT EXISTS origin VARCHAR(12) NOT NULL DEFAULT 'manuelle'",
+    "ALTER TABLE business_rules ADD COLUMN IF NOT EXISTS suggestion_id INTEGER",
+    "ALTER TABLE rule_suggestions ADD COLUMN IF NOT EXISTS document_ids JSON",
+    # Règles déjà créées depuis une suggestion de l'Apprentissage (tracées dans le journal d'audit, lu seulement)
+    "UPDATE business_rules SET origin = 'suggestion' WHERE origin = 'manuelle' AND id IN (SELECT entity_id "
+    "FROM audit_logs WHERE action = 'rule.create' AND entity = 'rule' AND details->>'origine' = 'suggestion')",
+    # Notifications créées avant la centralisation : événements système, catégorie et priorité déduites
+    "UPDATE notifications SET type = 'evenement', category = CASE WHEN kind = 'apprentissage' THEN 'qualite' "
+    "ELSE 'documents' END, priority = CASE WHEN severity = 'haute' THEN 'elevee' ELSE 'info' END "
+    "WHERE category IS NULL",
     # ─── Types de documents ouverts (reconnus par l'IA au-delà des types connus) ───
     "ALTER TABLE documents ADD COLUMN IF NOT EXISTS doc_type_label VARCHAR(120)",
     # Élargissement de doc_type à 60 caractères, seulement s'il est plus court (pas de verrou inutile au démarrage)
@@ -248,6 +269,21 @@ STATEMENTS = [
     "ALTER TABLE integrations ADD COLUMN IF NOT EXISTS last_test_at TIMESTAMPTZ",
     "ALTER TABLE integrations ADD COLUMN IF NOT EXISTS last_test_ok BOOLEAN",
     "ALTER TABLE integrations ADD COLUMN IF NOT EXISTS last_test_error TEXT",
+    # Historique des envois : identifiant créé dans l'ERP, renvoi volontaire (protection contre les doublons)
+    "ALTER TABLE integration_deliveries ADD COLUMN IF NOT EXISTS erp_id VARCHAR(100)",
+    # Types de documents autorisés par intégration. Intégrations existantes (une seule fois : doc_types NULL) :
+    # type du modèle associé ; sinon « facture » si le mapping lit le numéro de facture ; sinon aucun type
+    # (l'administrateur choisit). Aucune autorisation générale n'est attribuée.
+    "ALTER TABLE integrations ADD COLUMN IF NOT EXISTS doc_types JSON",
+    "UPDATE integrations i SET doc_types = json_build_array(t.doc_type) FROM erp_templates t "
+    "WHERE i.template_id = t.id AND i.doc_types IS NULL AND t.doc_type IS NOT NULL",
+    "UPDATE integrations SET doc_types = '[\"facture\"]'::json WHERE doc_types IS NULL "
+    "AND mapping_rows IS NOT NULL AND mapping_rows::jsonb @> '[{\"source\": \"numero_facture\"}]'::jsonb",
+    "UPDATE integrations SET doc_types = '[]'::json WHERE doc_types IS NULL",
+    # Données sensibles : aucune autorisation pour les intégrations existantes (choix explicite de l'administrateur)
+    "ALTER TABLE integrations ADD COLUMN IF NOT EXISTS sensitive_types JSON",
+    "UPDATE integrations SET sensitive_types = '[]'::json WHERE sensitive_types IS NULL",
+    "ALTER TABLE integration_deliveries ADD COLUMN IF NOT EXISTS resend BOOLEAN NOT NULL DEFAULT FALSE",
     "CREATE INDEX IF NOT EXISTS ix_integrations_template_id ON integrations (template_id)",
     # Anciens mappings {cible: source} repris en lignes (type déduit du champ source), sans rien effacer ;
     # aucune ligne n'est marquée obligatoire : rien ne change pour les envois existants
@@ -354,12 +390,38 @@ def run() -> None:
 # décrit ici et s'exécute à la demande :  python -m app.core.migrate rollback <nom>
 # Un retour arrière supprime la structure ET son contenu : à réserver à l'annulation d'une version.
 ROLLBACKS = {
+    "suggestions_regles": [
+        # Suggestions et origine des règles ; les règles elles-mêmes sont conservées
+        "DROP TABLE IF EXISTS rule_suggestions",
+        "ALTER TABLE business_rules DROP COLUMN IF EXISTS suggestion_id",
+        "ALTER TABLE business_rules DROP COLUMN IF EXISTS origin",
+    ],
+    "notifications_centralisees": [
+        # États et préférences propres aux utilisateurs ; les notifications elles-mêmes sont conservées
+        "DROP TABLE IF EXISTS notification_states",
+        "DROP TABLE IF EXISTS notification_preferences",
+        "DROP INDEX IF EXISTS ux_notifications_dedup",
+        "DROP INDEX IF EXISTS ix_notifications_category",
+        *[
+            f"ALTER TABLE notifications DROP COLUMN IF EXISTS {c}"
+            for c in ("type", "category", "priority", "link", "dedup_key", "audience", "updated_at")
+        ],
+    ],
     "assistant_hybride": [
         # États d'indexation et repères de page : supprimés sans toucher aux documents ni aux fragments
         "DROP TABLE IF EXISTS document_index_states",
         "ALTER TABLE document_chunks DROP COLUMN IF EXISTS page",
         "ALTER TABLE document_chunks DROP COLUMN IF EXISTS start_offset",
         "ALTER TABLE documents DROP COLUMN IF EXISTS page_starts",
+    ],
+    "analyse_achats": [
+        # Rapprochements manuels et suivi des anomalies d'achat (tables create_all) ; documents non touchés
+        "DROP TABLE IF EXISTS purchase_links",
+        "DROP TABLE IF EXISTS purchase_anomaly_states",
+    ],
+    "analyse_contrats": [
+        # Résultats de l'Analyse des contrats (table créée par create_all) ; les documents ne sont pas touchés
+        "DROP TABLE IF EXISTS contract_analyses",
     ],
     "finetune_exports": [
         # Historique des exports de fine-tuning ; les fichiers chiffrés éventuels restent à purger du stockage

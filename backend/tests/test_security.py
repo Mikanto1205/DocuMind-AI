@@ -32,7 +32,7 @@ PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
 
 
 # ───────── A07 : authentification ─────────
-@pytest.mark.parametrize("pwd", ["court1A!", "toutminuscule123", "SANSCHIFFRESNISYMBOLE", "a" * 80 + "A1!"])
+@pytest.mark.parametrize("pwd", ["", "toutminuscule123", "SANSCHIFFRESNISYMBOLE", "a" * 80 + "A1!"])
 def test_politique_mot_de_passe_refuse(pwd):
     with pytest.raises(ValueError):
         check_password_policy(pwd)
@@ -40,6 +40,7 @@ def test_politique_mot_de_passe_refuse(pwd):
 
 def test_politique_mot_de_passe_accepte():
     check_password_policy("Documind-2026!")
+    check_password_policy("aB1")  # aucune longueur minimale imposée
     with pytest.raises(ValueError):
         UserCreate(email="a@b.mg", full_name="Test", password="faible")
 

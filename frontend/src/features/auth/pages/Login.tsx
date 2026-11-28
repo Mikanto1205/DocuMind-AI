@@ -4,6 +4,7 @@ import { Eye, EyeOff, Lock, Mail, ScanText } from "lucide-react";
 import { DocumentScanArt } from "@/features/auth/components/DocumentScanArt";
 import { useAuth } from "@/features/auth/useAuth";
 import { errMsg } from "@/shared/api/client";
+import { useToast } from "@/shared/components/toast/useToast";
 
 const DEMO = import.meta.env.DEV
   ? [
@@ -23,6 +24,7 @@ export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
+  const toast = useToast();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -37,6 +39,7 @@ export default function Login() {
       nav("/");
     } catch (err) {
       setError(errMsg(err));
+      toast.error("Échec de connexion. Vérifiez vos informations.");
     } finally {
       setBusy(false);
     }

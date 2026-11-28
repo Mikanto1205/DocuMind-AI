@@ -24,6 +24,8 @@ export interface Rule {
   value: string | null;
   severity: Severity;
   active: boolean;
+  /** « manuelle » (formulaire) ou « suggestion » (proposée par l'analyse, acceptée par un administrateur). */
+  origin: "manuelle" | "suggestion";
   status: RuleStatus;
   /** Condition lisible, formulée par le serveur. */
   condition: string;
@@ -76,4 +78,43 @@ export interface TestResult {
   expected: string;
   document: { id: Uuid; filename: string; doc_type: string; status: string };
   anomaly: { kind: string; severity: Severity; message: string } | null;
+}
+
+export type SuggestionStatus = "en_attente" | "acceptee" | "refusee";
+
+/** Proposition issue de l'analyse automatique des documents (règles fixes, sans IA générative). */
+export interface RuleSuggestion {
+  id: Uuid;
+  name: string;
+  description: string | null;
+  doc_type: string;
+  field: string;
+  operator: Operator;
+  value: string | null;
+  severity: Severity;
+  /** Valeur (seuil) à définir par l'utilisateur : jamais inventée par l'analyse. */
+  needs_value: boolean;
+  condition: string | null;
+  source: string;
+  source_label: string;
+  engine: string;
+  reason: string;
+  evidence: { label: string; value: string }[];
+  documents_count: number;
+  document: { id: Uuid; filename: string; status: string } | null;
+  status: SuggestionStatus;
+  status_label: string;
+  decision: "ponctuelle" | "permanente" | null;
+  modified: boolean;
+  decision_note: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  created_at: string;
+}
+
+export interface SuggestionPreview {
+  document: { id: Uuid; filename: string; doc_type: string; status: string } | null;
+  anomaly: { kind: string; severity: Severity; message: string } | null;
+  consequences: string[];
+  scope: { checked: number; flagged: number } | null;
 }

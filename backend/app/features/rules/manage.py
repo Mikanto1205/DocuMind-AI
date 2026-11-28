@@ -18,7 +18,10 @@ HISTORY_ACTIONS = {
     "rule.toggle": "Règle activée ou désactivée",
     "rule.duplicate": "Règle dupliquée",
     "rule.delete": "Règle supprimée",
+    "rule_suggestion.accept": "Suggestion acceptée",
+    "rule_suggestion.refuse": "Suggestion refusée",
 }
+DECISIONS = {"ponctuelle": "appliquée à ce document seulement", "permanente": "enregistrée comme règle"}
 
 
 def known_fields(db: Session, tid: int) -> dict[str, set[str]]:
@@ -76,6 +79,7 @@ def serialize(rules: list[BusinessRule], db: Session) -> list[dict]:
                 "value": r.value,
                 "severity": r.severity,
                 "active": r.active,
+                "origin": r.origin or "manuelle",
                 "status": "erreur" if error else ("active" if r.active else "desactivee"),
                 "condition": describe(r),
                 "problems": issues,
@@ -121,13 +125,21 @@ def history(db: Session, limit: int, rule: BusinessRule | None = None) -> list[d
         label = HISTORY_ACTIONS[r.action]
         if r.action == "rule.toggle" and "active" in details:
             label = "Règle activée" if details["active"] else "Règle désactivée"
+        if r.action == "rule_suggestion.accept":
+            label = f"Suggestion acceptée, {DECISIONS.get(details.get('decision'), 'décision inconnue')}"
+            if details.get("modifiee"):
+                label += ", après modification"
+            if details.get("resultat"):
+                label += f" — {details['resultat']}"
         out.append(
             {
                 "action": r.action,
                 "label": label,
                 # Nom au moment de l'action s'il a été journalisé, sinon nom actuel ; une règle supprimée sans nom
                 # journalisé reste anonyme plutôt que d'en inventer un
-                "rule": details.get("name") or current.get(r.entity_id) or "Règle supprimée",
+                "rule": details.get("name")
+                or (current.get(r.entity_id) if r.entity == "rule" else None)
+                or "Règle supprimée",
                 "changes": details.get("modifie"),
                 "user": users.get(r.user_id) if r.user_id else "Système",
                 "at": r.ts,

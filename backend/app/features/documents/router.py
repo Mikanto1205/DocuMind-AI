@@ -19,6 +19,7 @@ from app.core.tenant_context import require_tenant
 from app.features.anomalies.models import Anomaly
 from app.features.anomalies.service import refresh_anomalies
 from app.features.audit.service import log_action
+from app.features.documents import access as doc_access
 from app.features.documents.models import Document, ExtractionField, ValidationEvent
 from app.features.documents.schemas import DocumentDetail, DocumentOut, FieldsUpdate, RejectIn
 from app.features.extraction import jobs
@@ -35,8 +36,9 @@ BUSY = ("uploaded", "processing")
 MAX_FILES = 20
 
 
-def _get(db: Session, doc_id: UUID) -> Document:
-    return get_owned(db, Document, doc_id, "Document introuvable")
+def _get(db: Session, doc_id: UUID, user: User) -> Document:
+    """Document de l'espace courant, et accessible au rôle (un document sensible reste invisible : 404)."""
+    return doc_access.ensure_access(user, get_owned(db, Document, doc_id, "Document introuvable"))
 
 
 def _reindex(tid: int, doc_id: int) -> None:
@@ -172,6 +174,9 @@ def list_documents(
             )
         else:
             q = q.filter(name_match)
+    hidden = doc_access.hidden_ids(db, tid, user)
+    if hidden:  # documents sensibles : absents de la liste pour les rôles sans accès
+        q = q.filter(Document.id.notin_(hidden))
     return q.order_by(Document.created_at.desc()).offset(skip).limit(limit).all()
 
 
@@ -179,9 +184,10 @@ def list_documents(
 def document_types(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """Types rencontrés dans ce tenant, y compris ceux reconnus par l'IA (filtres, règles métier)."""
     tid = require_tenant()
+    hidden = doc_access.hidden_ids(db, tid, user)  # ni nombre ni type des documents sensibles pour ces rôles
     rows = (
         db.query(Document.doc_type, func.max(Document.doc_type_label), func.count(Document.id))
-        .filter(Document.tenant_id == tid)
+        .filter(Document.tenant_id == tid, Document.id.notin_(hidden))
         .group_by(Document.doc_type)
         .order_by(func.count(Document.id).desc())
     )
@@ -190,12 +196,12 @@ def document_types(db: Session = Depends(get_db), user: User = Depends(get_curre
 
 @router.get("/{doc_id}", response_model=DocumentDetail)
 def get_document(doc_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    return _get(db, doc_id)
+    return _get(db, doc_id, user)
 
 
 @router.get("/{doc_id}/file")
 def get_file(doc_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    doc = _get(db, doc_id)
+    doc = _get(db, doc_id, user)
     try:
         content = read_file(doc.stored_path)
     except FileNotFoundError:
@@ -209,12 +215,12 @@ def get_file(doc_id: UUID, db: Session = Depends(get_db), user: User = Depends(g
 
 @router.get("/{doc_id}/json")
 def get_json(doc_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    return build_payload(_get(db, doc_id))
+    return build_payload(_get(db, doc_id, user))
 
 
 @router.get("/{doc_id}/lines")
 def get_lines(doc_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    doc = _get(db, doc_id)
+    doc = _get(db, doc_id, user)
     from app.features.extraction.lines import get_lines as _get_lines
 
     return _get_lines(db, doc.id)
@@ -225,7 +231,7 @@ def update_fields(
     doc_id: UUID, body: FieldsUpdate, db: Session = Depends(get_db), user: User = Depends(require_roles(*WRITE))
 ):
     tid = require_tenant()
-    doc = _get(db, doc_id)
+    doc = _get(db, doc_id, user)
     _not_busy(doc)
     if doc.status in ("valide", "integre"):
         raise HTTPException(status_code=409, detail="Document déjà validé : modification impossible")
@@ -273,7 +279,7 @@ def validate_doc(
     user: User = Depends(require_roles(*WRITE)),
 ):
     tid = require_tenant()
-    doc = _get(db, doc_id)
+    doc = _get(db, doc_id, user)
     if doc.status != "a_valider":
         raise HTTPException(status_code=409, detail="Seuls les documents « à valider » peuvent être validés")
     if doc.escalated and user.role == "operateur":
@@ -307,13 +313,17 @@ def validate_doc(
     _reindex(tid, doc.id)
     if doc.had_corrections:
         background.add_task(reference_service.maybe_start_learning, tid)
+    # Corrections humaines connues après validation : nouvelles suggestions de règles possibles (tâche de fond)
+    from app.features.rules.suggestions import analyze_after_validation
+
+    background.add_task(analyze_after_validation, tid, doc.id)
     return doc
 
 
 @router.post("/{doc_id}/reject", response_model=DocumentDetail)
 def reject(doc_id: UUID, body: RejectIn, db: Session = Depends(get_db), user: User = Depends(require_roles(*WRITE))):
     tid = require_tenant()
-    doc = _get(db, doc_id)
+    doc = _get(db, doc_id, user)
     _not_busy(doc)
     if doc.status in ("valide", "integre"):
         raise HTTPException(status_code=409, detail="Document déjà validé")
@@ -333,7 +343,7 @@ def reject(doc_id: UUID, body: RejectIn, db: Session = Depends(get_db), user: Us
 @router.post("/{doc_id}/reprocess", response_model=DocumentOut)
 def reprocess(doc_id: UUID, db: Session = Depends(get_db), user: User = Depends(require_roles(*WRITE))):
     tid = require_tenant()
-    doc = _get(db, doc_id)
+    doc = _get(db, doc_id, user)
     _not_busy(doc)
     if doc.status in ("valide", "integre"):
         raise HTTPException(status_code=409, detail="Document déjà validé")
@@ -347,7 +357,7 @@ def reprocess(doc_id: UUID, db: Session = Depends(get_db), user: User = Depends(
 
 @router.delete("/{doc_id}", status_code=204)
 def delete_document(doc_id: UUID, db: Session = Depends(get_db), user: User = Depends(require_roles("admin"))):
-    doc = _get(db, doc_id)
+    doc = _get(db, doc_id, user)
     _not_busy(doc)
     if doc.doc_type in ACCOUNTING and doc.status in ("valide", "integre") and doc.validated_at:
         until = doc.validated_at + dt.timedelta(days=365 * settings.RETENTION_YEARS)

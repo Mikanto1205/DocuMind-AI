@@ -1,7 +1,10 @@
 import { useState } from "react";
 import { AlertTriangle, Loader2, Send, Settings } from "lucide-react";
+import axios from "axios";
 import { api, errDetail } from "@/shared/api/client";
-import { fmtDate } from "@/shared/utils";
+import { ConfirmDialog } from "@/shared/components/Dialog";
+import { useToast } from "@/shared/components/toast/useToast";
+import { fmtDate, typeLabel } from "@/shared/utils";
 import type { Integration } from "@/features/integrations/types";
 
 /** Résumé d'un système cible : état, modèle utilisé, envoi du document choisi. La configuration s'ouvre dans
@@ -23,20 +26,34 @@ export function IntegrationCard({
   onConfigure: (tab?: "connexion" | "mapping" | "test") => void;
   onChange: () => void;
 }) {
+  const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string; details: string[] } | null>(null);
+  // Document déjà transmis à cette intégration : renvoi seulement après confirmation explicite
+  const [already, setAlready] = useState<{ at: string | null; erpId: string | null } | null>(null);
 
-  const send = async () => {
+  const send = async (force = false) => {
     setBusy(true);
     try {
       const r = await api.post<{ erp_id?: number | string; warnings?: string[] }>(
         `/integrations/${integ.id}/send/${docId}`,
+        null,
+        { params: force ? { force: true } : undefined },
       );
       const id = r.data.erp_id ? ` (identifiant dans le système : ${r.data.erp_id})` : "";
-      setMsg({ ok: true, text: `Document envoyé vers ${integ.name}${id}.`, details: r.data.warnings ?? [] });
+      toast.success(`Document envoyé vers ${integ.name}.`, { event: "import_export", detail: id.trim() || undefined });
+      const warnings = r.data.warnings ?? [];
+      setMsg(warnings.length ? { ok: true, text: "Envoyé, avec des points d'attention :", details: warnings } : null);
     } catch (e) {
+      const detail = axios.isAxiosError(e) ? e.response?.data?.detail : null;
+      if (axios.isAxiosError(e) && e.response?.status === 409 && detail?.code === "deja_transmis") {
+        setAlready({ at: detail.derniere_transmission ?? null, erpId: detail.erp_id ?? null });
+        setBusy(false);
+        return; // rien n'a été envoyé : l'utilisateur décide
+      }
       const d = errDetail(e);
-      setMsg({ ok: false, text: d.message, details: d.errors });
+      toast.error(`Échec de l'envoi vers ${integ.name}.`, { detail: d.message });
+      setMsg(d.errors.length ? { ok: false, text: d.message, details: d.errors } : null);
     } finally {
       setBusy(false);
     }
@@ -55,6 +72,11 @@ export function IntegrationCard({
         <div className="min-w-0">
           <p className="truncate font-medium text-slate-900">{integ.name}</p>
           <p className="text-xs text-slate-600">{integ.kind_label}</p>
+          <p className={`text-xs ${integ.doc_types.length ? "text-slate-600" : "text-amber-800"}`}>
+            {integ.doc_types.length
+              ? `Documents acceptés : ${integ.doc_types.map((t) => typeLabel(t)).join(", ")}`
+              : "Aucun type de document autorisé : à configurer"}
+          </p>
         </div>
         <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${status[1]}`}>{status[0]}</span>
       </div>
@@ -93,7 +115,7 @@ export function IntegrationCard({
           <button
             className="btn-primary flex-1"
             disabled={busy || !sendable || !docId || !integ.enabled}
-            onClick={send}
+            onClick={() => send()}
           >
             {busy ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Send size={16} aria-hidden />}
             Envoyer
@@ -120,6 +142,30 @@ export function IntegrationCard({
             </ul>
           )}
         </div>
+      )}
+      {already && (
+        <ConfirmDialog
+          title="Document déjà transmis"
+          message={
+            <>
+              <p>
+                <b>Ce document a déjà été transmis à cette intégration</b>
+                {already.at ? ` le ${fmtDate(already.at)}` : ""}
+                {already.erpId ? ` (n° dans le système : ${already.erpId})` : ""}.
+              </p>
+              <p className="mt-2 text-slate-600">
+                Un nouvel envoi peut créer un doublon dans {integ.name}. Renvoyez-le seulement si c'est voulu : le
+                renvoi sera enregistré dans l'historique, à côté de la transmission précédente.
+              </p>
+            </>
+          }
+          confirmLabel="Renvoyer quand même"
+          onConfirm={async () => {
+            setAlready(null);
+            await send(true);
+          }}
+          onClose={() => setAlready(null)}
+        />
       )}
     </div>
   );

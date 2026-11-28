@@ -16,6 +16,7 @@ from app.features.assistant import service as rag_service
 from app.features.assistant.models import Conversation
 from app.features.assistant.schemas import AskIn, AttachIn, ConversationCreate, ConversationUpdate
 from app.features.audit.service import log_action
+from app.features.documents.access import hidden_scope
 from app.features.users.models import User
 
 router = APIRouter(prefix="/assistant", tags=["assistant"])
@@ -42,8 +43,9 @@ def _answer(db: Session, conv: Conversation | None, question: str, upto: int | N
 def ask(body: AskIn, db: DB, user: CurrentUser):
     conv = conversation_service.owned(db, user, body.conversation_id) if body.conversation_id else None
     question = body.question.strip()
-    result = _answer(db, conv, question)
-    conv = conversation_service.record(db, user, conv, question, result)
+    with hidden_scope(db, require_tenant(), user):  # documents interdits : ni cherchés, ni lus, ni cités
+        result = _answer(db, conv, question)
+        conv = conversation_service.record(db, user, conv, question, result)
     _audit(db, user, "assistant.ask", {"longueur": len(body.question), "conversation": str(conv.uuid),
                                         "intention": result.get("intent"), "methode": result.get("method"),
                                         "sources": [s["id"] for s in result.get("sources", [])]})  # fmt: skip
@@ -73,8 +75,9 @@ def regenerate(conversation_id: UUID, db: DB, user: CurrentUser):
     """Nouvelle réponse à la dernière question, avec le même contexte que la première fois ; remplace l'ancienne."""
     conv = conversation_service.owned(db, user, conversation_id)
     index, question, answer_msg = conversation_service.last_exchange(conv)
-    result = _answer(db, conv, question.text, upto=index)
-    conversation_service.replace_answer(db, conv, answer_msg, result)
+    with hidden_scope(db, require_tenant(), user):
+        result = _answer(db, conv, question.text, upto=index)
+        conversation_service.replace_answer(db, conv, answer_msg, result)
     _audit(db, user, "assistant.regenerate", {"conversation": str(conv.uuid)})
     db.commit()
     return {**result, "conversation": {"id": conv.uuid, "title": conv.title}}
@@ -108,9 +111,10 @@ def list_conversations(
         tz = dt.datetime.now().astimezone().tzinfo
         since = dt.datetime.combine(start_date, dt.time.min, tz) if start_date else None
         until = dt.datetime.combine(end_date + dt.timedelta(days=1), dt.time.min, tz) if end_date else None
-    out = conversation_service.list_for(db, user, search=search, status=status, since=since, until=until,
-                                        page=page, size=size)  # fmt: skip
-    return {**out, "counts": conversation_service.counters(db, user)}
+    with hidden_scope(db, require_tenant(), user):
+        out = conversation_service.list_for(db, user, search=search, status=status, since=since, until=until,
+                                            page=page, size=size)  # fmt: skip
+        return {**out, "counts": conversation_service.counters(db, user)}
 
 
 @router.post("/conversations", status_code=201)
@@ -118,7 +122,8 @@ def create_conversation(body: ConversationCreate, db: DB, user: CurrentUser):
     """Conversation vide (pour y joindre des documents avant la première question)."""
     conv = conversation_service.create(db, user, body.title)
     if body.document_ids:
-        conversation_service.attach(db, conv, body.document_ids)
+        with hidden_scope(db, require_tenant(), user):  # un document interdit ne peut pas être joint
+            conversation_service.attach(db, conv, body.document_ids)
     _audit(db, user, "assistant.conversation_create", {"conversation": str(conv.uuid)})
     db.commit()
     db.refresh(conv)
@@ -127,7 +132,8 @@ def create_conversation(body: ConversationCreate, db: DB, user: CurrentUser):
 
 @router.get("/conversations/{conversation_id}")
 def get_conversation(conversation_id: UUID, db: DB, user: CurrentUser):
-    return conversation_service.detail(db, conversation_service.readable(db, user, conversation_id), user)
+    with hidden_scope(db, require_tenant(), user):
+        return conversation_service.detail(db, conversation_service.readable(db, user, conversation_id), user)
 
 
 @router.patch("/conversations/{conversation_id}")
@@ -176,7 +182,8 @@ def delete_all_conversations(db: DB, user: CurrentUser):
 @router.post("/conversations/{conversation_id}/documents")
 def attach_documents(conversation_id: UUID, body: AttachIn, db: DB, user: CurrentUser):
     conv = conversation_service.owned(db, user, conversation_id)
-    added = conversation_service.attach(db, conv, body.document_ids)
+    with hidden_scope(db, require_tenant(), user):  # un document interdit ne peut pas être joint
+        added = conversation_service.attach(db, conv, body.document_ids)
     _audit(db, user, "assistant.document_attach", {"conversation": str(conv.uuid), "documents": added})
     db.commit()
     return conversation_service.detail(db, conv, user)
@@ -196,7 +203,15 @@ def detach_document(conversation_id: UUID, document_id: UUID, db: DB, user: Curr
 @router.get("/conversations/{conversation_id}/export")
 def export_conversation(conversation_id: UUID, db: DB, user: CurrentUser, format: Literal["pdf", "md"] = "pdf"):  # noqa: A002 - nom du paramètre public
     conv = conversation_service.readable(db, user, conversation_id)
-    documents = conversation_service.detail(db, conv, user)["documents"]
+    with hidden_scope(db, require_tenant(), user):
+        view = conversation_service.detail(db, conv, user)
+    if view["masked"]:  # l'export reprend les réponses complètes : refusé si l'une d'elles est masquée
+        raise HTTPException(
+            status_code=403,
+            detail="Export indisponible : cette conversation contient des réponses fondées sur des documents "
+            "auxquels votre rôle n'a pas accès.",
+        )
+    documents = view["documents"]
     _audit(db, user, "assistant.conversation_export", {"conversation": str(conv.uuid), "format": format})
     db.commit()
     name = quote(f"conversation_{conv.title[:40]}.{format}")

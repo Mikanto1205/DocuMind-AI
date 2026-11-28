@@ -8,6 +8,7 @@ import { useDocTypes } from "@/features/documents/hooks/useDocTypes";
 import { useFetch } from "@/shared/hooks/useFetch";
 import type { DocumentItem } from "@/features/documents/types";
 import { daysAgo, fileFormat, fileSizeLabel, fmtDate, STATUS_LABELS, typeLabel } from "@/shared/utils";
+import { NumberedPager } from "@/shared/components/NumberedPager";
 import { TableLimits } from "@/shared/components/TableLimits";
 
 const API_MAX = 500;
@@ -93,9 +94,20 @@ export default function Documents({ queue = false }: { queue?: boolean }) {
     d.some((x) => x.status === "uploaded" || x.status === "processing"),
   );
 
-  const totalPages = Math.ceil((data?.length ?? 0) / 10);
-  const startIndex = (page - 1) * 10;
-  const visible = (data ?? []).slice(startIndex, startIndex + 10);
+  // Tableau compact : Validation 4 documents par page, Documents & historique 4 par page
+  const pageSize = queue ? 5 : 4;
+  const totalPages = Math.max(1, Math.ceil((data?.length ?? 0) / pageSize));
+  const startIndex = (page - 1) * pageSize;
+  const visible = (data ?? []).slice(startIndex, startIndex + pageSize);
+
+  // Nouveaux critères de recherche ou de filtre : retour à la première page
+  useEffect(() => {
+    setPage(1);
+  }, [search, status, docType, dateFrom, dateTo, days]);
+  // Liste raccourcie (document validé, filtre plus strict) : jamais une page vide au-delà de la dernière
+  useEffect(() => {
+    if (data) setPage((p) => Math.min(p, totalPages));
+  }, [data, totalPages]);
 
   return (
     <div className="w-full min-w-0 space-y-5">
@@ -201,9 +213,9 @@ export default function Documents({ queue = false }: { queue?: boolean }) {
       {error && <p className="text-red-600">{error}</p>}
       {data?.length === 0 && <p className="card p-6 text-center text-sm text-slate-500">Aucun document trouvé.</p>}
 
-      {/* Tableau desktop */}
+      {/* Tableau desktop : lignes resserrées, quelques documents par page (pagination dessous) */}
       {!!data?.length && (
-        <div className="card min-w-0 overflow-x-auto hidden md:block">
+        <div className="card hidden min-w-0 overflow-x-auto md:block [&_td]:!py-2.5">
           <table className="w-full">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
@@ -277,7 +289,7 @@ export default function Documents({ queue = false }: { queue?: boolean }) {
                   <td className="td">
                     <AnomalyCount doc={d} />
                   </td>
-                  <td className="td text-slate-500">{fmtDate(d.created_at)}</td>
+                  <td className="td whitespace-nowrap text-slate-500">{fmtDate(d.created_at)}</td>
                 </tr>
               ))}
             </tbody>
@@ -320,32 +332,16 @@ export default function Documents({ queue = false }: { queue?: boolean }) {
         ))}
       </div>
 
-      {/* --- PAGINATION EN BAS --- */}
-      <div className="mt-4 flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-slate-100 pt-4">
-        <div className="text-sm text-slate-500">
-          Affichage de <span className="font-semibold text-slate-900">{visible.length}</span> sur{" "}
-          <span className="font-semibold text-slate-900">{data?.length ?? 0}</span> documents
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            disabled={page === 1}
-            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Précédent
-          </button>
-          <span className="px-2 text-sm text-slate-600">
-            Page {page} / {totalPages || 1}
-          </span>
-          <button
-            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            disabled={page === totalPages || totalPages === 0}
-            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Suivant
-          </button>
-        </div>
-      </div>
+      {/* Pagination, juste sous le tableau */}
+      {!!data?.length && (
+        <NumberedPager
+          page={page}
+          pageSize={pageSize}
+          total={data.length}
+          onPage={setPage}
+          label={queue ? "Pagination des documents à valider" : "Pagination des documents"}
+        />
+      )}
     </div>
   );
 }

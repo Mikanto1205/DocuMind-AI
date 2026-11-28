@@ -8,6 +8,7 @@ import Documents from "@/features/documents/pages/Documents";
 import DocumentDetail from "@/features/documents/pages/DocumentDetail";
 import Exceptions from "@/features/exceptions/pages/Exceptions";
 import Anomalies from "@/features/anomalies/pages/Anomalies";
+import Analyses from "@/features/analyses/pages/Analyses";
 import Integrations from "@/features/integrations/pages/Integrations";
 import Insights from "@/features/insights/pages/Insights";
 import Quality from "@/features/quality/pages/Quality";
@@ -55,6 +56,17 @@ export default function App() {
             </ProtectedRoute>
           }
         />
+        <Route
+          path="analyses"
+          element={
+            <ProtectedRoute roles={[...SUPERVISION]}>
+              <Analyses />
+            </ProtectedRoute>
+          }
+        />
+        {/* Anciennes adresses des piliers : redirigées vers la page centrale (favoris et liens conservés) */}
+        <Route path="finance" element={<Navigate to="/analyses?pilier=finance" replace />} />
+        <Route path="contracts" element={<Navigate to="/analyses?pilier=contrats" replace />} />
         <Route path="anomalies" element={<Anomalies />} />
         <Route path="integrations" element={<Integrations />} />
         <Route

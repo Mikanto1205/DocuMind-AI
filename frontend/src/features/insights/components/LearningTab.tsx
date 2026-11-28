@@ -6,6 +6,7 @@ import { humanize, typeLabel } from "@/shared/utils";
 
 import { AcquiredKnowledge } from "@/features/insights/components/AcquiredKnowledge";
 import { Alerts } from "@/features/insights/components/Alerts";
+import { SuggestedRules } from "@/features/insights/components/SuggestedRules";
 import { LearningStats } from "@/features/insights/components/LearningStats";
 import { LoopCard } from "@/features/insights/components/LoopCard";
 import { RecentImprovements } from "@/features/insights/components/RecentImprovements";
@@ -148,6 +149,8 @@ export function LearningTab() {
       {kpis.data && <LearningStats kpis={kpis.data} />}
 
       <Alerts items={data.drift.alerts} />
+
+      <SuggestedRules pending={data.suggestions_pending ?? 0} />
 
       {/* SUPPRIMÉ : Le message de succès n'est plus géré ici */}
       {/* {msg && <p className="animate-fade rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{msg}</p>} */}

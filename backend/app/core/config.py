@@ -37,7 +37,6 @@ class Settings(BaseSettings):
     SECRET_KEY: str = "change-me"
     FILE_ENCRYPTION_KEY: str = ""
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 120
-    PASSWORD_MIN_LENGTH: int = 12
     LOGIN_MAX_ATTEMPTS: int = 5
     LOGIN_LOCKOUT_MINUTES: int = 15
     # Jeton statique pour Prometheus (vide = /api/metrics réservé aux admins/superviseurs connectés)
@@ -115,6 +114,10 @@ class Settings(BaseSettings):
 
     # ─── Trésorerie ───
     CASHFLOW_ALERT_RATIO: float = 1.3
+    # Analyse financière : noms ou NIF de votre organisation, séparés par des virgules. Une facture dont
+    # l'émetteur est votre organisation est une facture client (encaissement attendu) ; vide = toutes les
+    # factures sont traitées comme des factures fournisseurs (à payer), comme dans le reste de DocuMind.
+    FINANCE_OWN_NAMES: str = ""
 
     # ─── Ingestion ───
     INBOX_DIR: str = "../storage/inbox"

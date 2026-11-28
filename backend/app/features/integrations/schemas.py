@@ -18,6 +18,8 @@ class IntegrationOut(ORM):
 
 class IntegrationUpdate(BaseModel):
     url: str | None = Field(default=None, max_length=500)
+    doc_types: list[Annotated[str, Field(pattern=r"^[a-z_]{1,60}$")]] | None = Field(default=None, max_length=50)
+    sensitive_types: list[Annotated[str, Field(pattern=r"^[a-z_]{1,60}$")]] | None = Field(default=None, max_length=50)
     enabled: bool | None = None
     auto_send: bool | None = None
     mapping: dict[Annotated[str, Field(max_length=80)], Annotated[str, Field(max_length=60)] | None] | None = Field(

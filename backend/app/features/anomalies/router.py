@@ -12,6 +12,7 @@ from app.features.anomalies.models import Anomaly
 from app.features.anomalies.schemas import AnomalyOut, ReopenIn, ResolveIn
 from app.features.anomalies.service import update_scores
 from app.features.audit.service import log_action
+from app.features.documents.access import hidden_ids
 from app.features.documents.models import ValidationEvent
 from app.features.users.models import User
 
@@ -25,7 +26,9 @@ def summary(db: Session = Depends(get_db), user: User = Depends(get_current_user
     tid = require_tenant()
     rows = (
         db.query(Anomaly.severity, func.count(Anomaly.id))
-        .filter(Anomaly.tenant_id == tid, Anomaly.resolved.is_(False))
+        .filter(
+            Anomaly.tenant_id == tid, Anomaly.resolved.is_(False), Anomaly.document_id.notin_(hidden_ids(db, tid, user))
+        )
         .group_by(Anomaly.severity)
         .all()
     )
@@ -43,7 +46,7 @@ def list_anomalies(resolved: bool | None = None, db: Session = Depends(get_db), 
     tid = require_tenant()
     q = (
         db.query(Anomaly)
-        .filter(Anomaly.tenant_id == tid)
+        .filter(Anomaly.tenant_id == tid, Anomaly.document_id.notin_(hidden_ids(db, tid, user)))  # sensibles exclus
         .options(selectinload(Anomaly.document), selectinload(Anomaly.resolver))
     )
     if resolved is not None:

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   CalendarDays,
   CheckCircle2,
@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { api, downloadBlob } from "@/shared/api/client";
 import { ConfirmDialog } from "@/shared/components/Dialog";
+import { NumberedPager } from "@/shared/components/NumberedPager";
 import { useFetch } from "@/shared/hooks/useFetch";
 import { fmtDate, STATUS_LABELS, typeLabel } from "@/shared/utils";
 import type { RefCandidate, RefCase, RefOverview } from "@/features/quality/types";
@@ -26,6 +27,7 @@ import { ReferenceEditDialog } from "@/features/quality/components/ReferenceEdit
 import { displayName, refTypeStyle } from "@/features/quality/refTypes";
 
 const UNKNOWN = "Historique indisponible";
+const PAGE_SIZE = 4; // comme Documents, Validation, Exceptions, Anomalies et Historique des envois
 
 const PERIODS: [string, string][] = [
   ["", "Toutes dates"],
@@ -125,6 +127,15 @@ export function ReferenceSet({ manage, onChange }: { manage: boolean; onChange: 
     );
   }, [cases, search, type, period]);
   const open = cases.find((c) => c.id === openId) ?? null;
+
+  // 4 documents par page ; la recherche, les filtres et l'export portent toujours sur toute la liste filtrée
+  const [page, setPage] = useState(1);
+  const pages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
+  const visible = shown.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  useEffect(() => setPage(1), [search, type, period]); // nouvelle recherche ou nouveau filtre : première page
+  useEffect(() => {
+    setPage((p) => Math.min(p, pages)); // document retiré du jeu : jamais une page vide au-delà de la dernière
+  }, [pages]);
 
   const refresh = async () => {
     await ref.reload();
@@ -385,7 +396,7 @@ export function ReferenceSet({ manage, onChange }: { manage: boolean; onChange: 
                   </td>
                 </tr>
               )}
-              {shown.map((c) => {
+              {visible.map((c) => {
                 const [Icon, color, badge] = refTypeStyle(c.doc_type);
                 const status = c.doc_status ?? "valide";
                 return (
@@ -474,6 +485,16 @@ export function ReferenceSet({ manage, onChange }: { manage: boolean; onChange: 
             </tbody>
           </table>
         </div>
+        {/* Pagination seulement s'il y a plus d'une page */}
+        {shown.length > PAGE_SIZE && (
+          <NumberedPager
+            page={page}
+            pageSize={PAGE_SIZE}
+            total={shown.length}
+            onPage={setPage}
+            label="Pagination des documents de référence"
+          />
+        )}
       </div>
 
       {open && (

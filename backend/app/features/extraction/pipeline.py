@@ -589,6 +589,10 @@ def process_document(doc_id: int) -> None:
             log.warning("Extraction multi-lignes ignorée : %s", exc)
 
         refresh_anomalies(db, doc)
+        # Analyse des suggestions de règles (règles fixes) : n'agit ni sur le document ni sur ses anomalies
+        from app.features.rules.suggestions import analyze_safely
+
+        analyze_safely(db, doc)
         doc.global_confidence = reading_confidence(built.values())
         doc.status, doc.stage = "a_valider", "done"
         doc.processing_seconds = round(time.time() - start, 1)

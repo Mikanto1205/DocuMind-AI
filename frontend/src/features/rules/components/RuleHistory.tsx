@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowRight, History } from "lucide-react";
 import { Dialog } from "@/shared/components/Dialog";
+import { NumberedPager } from "@/shared/components/NumberedPager";
 import { useFetch } from "@/shared/hooks/useFetch";
 import { humanize } from "@/shared/utils";
 import { fmtDateTime } from "@/features/rules/labels";
@@ -12,6 +13,8 @@ const DOT: Record<string, string> = {
   "rule.toggle": "bg-emerald-500",
   "rule.duplicate": "bg-sky-500",
   "rule.delete": "bg-red-500",
+  "rule_suggestion.accept": "bg-violet-500",
+  "rule_suggestion.refuse": "bg-slate-400",
 };
 
 function Timeline({ events }: { events: HistoryEvent[] }) {
@@ -38,8 +41,19 @@ function Timeline({ events }: { events: HistoryEvent[] }) {
 }
 
 /** Historique réel des règles, lu dans le journal d'audit (création, modification, activation, suppression). */
-export function RuleHistory({ version }: { version: number }) {
-  const recent = useFetch<HistoryEvent[]>("/rules/history", { limit: 4, v: version });
+export function RuleHistory({ version, limit = 4 }: { version: number; limit?: number }) {
+  const recent = useFetch<HistoryEvent[]>("/rules/history", { limit, v: version });
+  // Partie « Historique » de la page : liste complète, filtrable entre décisions sur suggestions et règles
+  const [kind, setKind] = useState<"" | "suggestions" | "regles">("");
+  const events = (recent.data ?? []).filter(
+    (e) => !kind || (kind === "suggestions") === e.action.startsWith("rule_suggestion."),
+  );
+  // Partie « Historique » : 4 événements par page, les suivants avec Précédent / Suivant
+  const PAGE = 4;
+  const paged = limit > 4;
+  const [page, setPage] = useState(1);
+  useEffect(() => setPage(1), [kind, version]);
+  const shown = paged ? events.slice((page - 1) * PAGE, page * PAGE) : events;
   const [all, setAll] = useState(false);
   const full = useFetch<HistoryEvent[]>(all ? "/rules/history" : null, { limit: 300, v: version });
 
@@ -52,15 +66,37 @@ export function RuleHistory({ version }: { version: number }) {
           </span>
           Historique des modifications
         </h3>
-        {!!recent.data?.length && (
-          <button
-            type="button"
-            onClick={() => setAll(true)}
-            className="inline-flex items-center gap-1 text-xs font-medium text-violet-700 hover:underline"
-          >
-            Voir tout
-            <ArrowRight size={13} />
-          </button>
+        {limit > 4 ? (
+          <div className="flex gap-1" role="group" aria-label="Filtrer l'historique">
+            {(
+              [
+                ["", "Tout"],
+                ["suggestions", "Décisions sur les suggestions"],
+                ["regles", "Règles créées ou modifiées"],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={kind === k}
+                onClick={() => setKind(k)}
+                className={`chip !py-0.5 text-xs ${kind === k ? "chip-on" : ""}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        ) : (
+          !!recent.data?.length && (
+            <button
+              type="button"
+              onClick={() => setAll(true)}
+              className="inline-flex items-center gap-1 text-xs font-medium text-violet-700 hover:underline"
+            >
+              Voir tout
+              <ArrowRight size={13} />
+            </button>
+          )
         )}
       </div>
       <div className="mt-4 flex-1">
@@ -69,7 +105,22 @@ export function RuleHistory({ version }: { version: number }) {
         {recent.data?.length === 0 && (
           <p className="text-sm text-slate-500">Aucune modification enregistrée pour l'instant.</p>
         )}
-        {!!recent.data?.length && <Timeline events={recent.data} />}
+        {!!recent.data?.length && events.length === 0 && (
+          <p className="text-sm text-slate-500">Aucun événement pour ce filtre.</p>
+        )}
+        {shown.length > 0 && <Timeline events={shown} />}
+        {paged && events.length > PAGE && (
+          <div className="mt-4">
+            <NumberedPager
+              page={page}
+              pageSize={PAGE}
+              total={events.length}
+              onPage={setPage}
+              noun="événements"
+              label="Pagination de l'historique des règles"
+            />
+          </div>
+        )}
       </div>
       {all && (
         <Dialog title="Historique complet des règles" onClose={() => setAll(false)} width="max-w-xl">

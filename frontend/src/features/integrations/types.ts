@@ -48,6 +48,13 @@ export interface Integration {
   enabled: boolean;
   auto_send: boolean;
   configured: boolean;
+  /** Types de documents acceptés (choisis + type du modèle associé). */
+  doc_types: string[];
+  doc_types_own: string[];
+  template_doc_type: string | null;
+  /** Types sensibles autorisés explicitement ; types considérés comme sensibles. */
+  sensitive_types: string[];
+  sensitive_known: string[];
   template: { id: Uuid; name: string; version: number } | null;
   template_version: number | null;
   /** Le modèle a changé depuis sa dernière copie dans cette intégration. */
@@ -128,6 +135,9 @@ export interface Delivery {
   document: { id: Uuid; filename: string; doc_type: string; doc_type_label: string | null; status: string };
   auto: boolean;
   ok: boolean;
+  /** Renvoi volontaire d'un document déjà transmis, confirmé par l'utilisateur. */
+  resend: boolean;
+  erp_id: string | null;
   /** Explication compréhensible (échec seulement) */
   erreur: DeliveryError | null;
   /** Détail technique, sans secret : envoyé aux administrateurs seulement */
@@ -147,5 +157,10 @@ export interface DeliverySystem {
 
 export interface Deliveries {
   systems: DeliverySystem[];
+  /** Page demandée (limit/offset) */
   items: Delivery[];
+  /** Nombre d'envois correspondant aux filtres (toutes pages) */
+  total: number;
+  /** Compteurs Tous / Réussis / Échecs pour le système et la période choisis */
+  counts: { all: number; ok: number; erreur: number };
 }

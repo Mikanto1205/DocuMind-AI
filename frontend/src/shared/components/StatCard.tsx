@@ -36,7 +36,7 @@ export default function StatCard({ label, value, hint, icon: Icon, tone = "bg-bl
   const animated = useCountUp(num, decimals);
 
   return (
-    <div className="card flex h-full flex-col justify-start p-5 shadow-sm transition-shadow hover:shadow-md">
+    <div className="card flex h-full flex-col justify-start p-5 shadow-sm transition-shadow hover:shadow-md fit:p-3.5">
       {/* Haut de la carte : Label + Valeur à gauche, Icône à droite */}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">

@@ -9,15 +9,20 @@ from app.features.audit.integrity_router import router as integrity_router
 from app.features.audit.router import router as audit_router
 from app.features.auth.router import router as auth_router
 from app.features.bank.router import router as bank_router
+from app.features.contracts.router import router as contracts_router
 from app.features.dashboard.router import router as dashboard_router
 from app.features.dashboard.savings_router import router as savings_router
+from app.features.deliveries.router import router as deliveries_router
 from app.features.documents.preview_router import router as preview_router
 from app.features.documents.router import router as documents_router
 from app.features.exceptions.router import router as exceptions_router
+from app.features.finance.router import router as finance_router
+from app.features.hr.router import router as hr_router
 from app.features.insights.alerts_router import router as alerts_router
 from app.features.insights.router import router as insights_router
 from app.features.integrations.router import router as integrations_router
 from app.features.notifications.router import router as notifications_router
+from app.features.purchases.router import router as purchases_router
 from app.features.quality.router import router as quality_router
 from app.features.rules.router import router as rules_router
 from app.features.system.router import router as system_router
@@ -44,4 +49,9 @@ ROUTERS: tuple[APIRouter, ...] = (
     fraud_router,
     system_router,
     notifications_router,
+    finance_router,
+    contracts_router,
+    hr_router,
+    purchases_router,
+    deliveries_router,
 )

@@ -67,9 +67,9 @@ export default function Integrations() {
   };
 
   return (
-    <div className="space-y-5">
-      <div className="page-hero">
-        <h1 className="relative z-10 text-2xl font-bold">Données structurées & intégrations</h1>
+    <div className="fit-page space-y-5 fit:space-y-3">
+      <div className="page-hero fit-compact">
+        <h1 className="relative z-10 text-2xl font-bold fit:text-xl">Données structurées & intégrations</h1>
         <p className="relative z-10 mt-1 text-sm text-blue-100">
           Données prêtes à être intégrées à vos systèmes (ERP, comptabilité, CRM).
         </p>
@@ -78,8 +78,10 @@ export default function Integrations() {
 
       {/* Deux colonnes : consultation à gauche, cartes fonctionnelles à droite. L'aperçu JSON prend la hauteur
           de la colonne de droite (minimum lisible) et défile à l'intérieur : les deux colonnes finissent alignées */}
-      <div className="grid gap-6 lg:grid-cols-5">
-        <div className="card flex min-w-0 flex-col p-4 lg:col-span-3">
+      <div className="grid gap-6 lg:grid-cols-5 fit-fill fit:grid-cols-12 fit:grid-rows-1 fit:gap-4">
+        <div
+          className={`card flex min-w-0 flex-col p-4 lg:col-span-3 fit:min-h-0 ${canExport ? "fit:col-span-4" : "fit:col-span-7"}`}
+        >
           <label htmlFor="doc-select" className="text-sm font-medium text-slate-700">
             Document à envoyer (validés et déjà intégrés)
           </label>
@@ -100,7 +102,7 @@ export default function Integrations() {
             ))}
           </select>
           <h2 className="mb-2 mt-4 text-sm font-medium text-slate-700">Données intégrées</h2>
-          <pre className="max-h-[28rem] overflow-auto rounded-lg bg-slate-900 p-4 text-xs text-emerald-300 lg:max-h-none lg:min-h-[18rem] lg:grow lg:basis-0">
+          <pre className="max-h-[28rem] overflow-auto rounded-lg bg-slate-900 p-4 text-xs text-emerald-300 lg:max-h-none lg:min-h-[18rem] lg:grow lg:basis-0 fit:min-h-0">
             {sel
               ? payload.data
                 ? JSON.stringify(payload.data, null, 2)
@@ -115,7 +117,9 @@ export default function Integrations() {
           </p>
         </div>
 
-        <div className="space-y-4 lg:col-span-2">
+        <div
+          className={`space-y-4 lg:col-span-2 fit:flex fit:min-h-0 fit:flex-col fit:space-y-3 ${canExport ? "fit:col-span-3" : "fit:col-span-5"}`}
+        >
           {/* 1. État du document */}
           <div className="card p-4">
             <h2 className="mb-2 font-semibold text-slate-900">État du document</h2>
@@ -135,7 +139,7 @@ export default function Integrations() {
           </div>
 
           {/* 2. Systèmes cibles */}
-          <div className="card space-y-3 p-4">
+          <div className="card space-y-3 p-4 fit:min-h-0 fit:flex-1 card-scroll">
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-semibold text-slate-900">Systèmes cibles</h2>
               {user?.role === "admin" && (
@@ -183,9 +187,8 @@ export default function Integrations() {
             </div>
           )}
         </div>
+        {canExport && <DeliveryHistory refreshKey={sent} />}
       </div>
-
-      {canExport && <DeliveryHistory refreshKey={sent} />}
 
       {creating && (
         <NewIntegrationDialog

@@ -47,7 +47,13 @@ def spreadsheet_safe(value):
 def push_to_integrations(doc_id: int) -> None:
     """Envoi automatique à la validation : intégrations du MÊME tenant, actives, avec « envoi automatique ».
     Même chemin que l'envoi manuel (mapping, contrôles, historique) : delivery.deliver."""
-    from app.features.integrations.delivery import DeliveryFailed, deliver
+    from app.features.integrations.delivery import (
+        DeliveryFailed,
+        deliver,
+        direction_block,
+        is_allowed,
+        sensitive_block,
+    )
 
     db = SessionLocal()
     try:
@@ -62,6 +68,15 @@ def push_to_integrations(doc_id: int) -> None:
                 .all()
             )
             for integ in targets:
+                if not is_allowed(integ, doc):  # type non autorisé : jamais transmis automatiquement
+                    log.info("Envoi automatique vers %s ignoré : type %s non autorisé", integ.name, doc.doc_type)
+                    continue
+                if block := sensitive_block(integ, doc):  # données sensibles non autorisées : jamais transmises
+                    log.info("Envoi automatique vers %s ignoré : %s", integ.name, block["code"])
+                    continue
+                if block := direction_block(integ, doc):  # facture client ou sens incertain : jamais transmise
+                    log.info("Envoi automatique vers %s ignoré : %s", integ.name, block["code"])
+                    continue
                 try:
                     deliver(db, integ, doc, None, auto=True)
                 except DeliveryFailed as exc:

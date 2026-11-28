@@ -28,9 +28,9 @@ def verify_password(password: str, hashed: str | None) -> bool:
 
 
 def check_password_policy(password: str) -> None:
-    """Longueur minimale + trois familles de caractères sur quatre. Lève ValueError sinon."""
-    if len(password) < settings.PASSWORD_MIN_LENGTH:
-        raise ValueError(f"Mot de passe trop court ({settings.PASSWORD_MIN_LENGTH} caractères minimum)")
+    """Trois familles de caractères sur quatre (aucune longueur minimale imposée). Lève ValueError sinon."""
+    if not password:
+        raise ValueError("Mot de passe requis")
     if len(password.encode()) > 72:
         raise ValueError("Mot de passe trop long (72 octets maximum)")
     families = sum(bool(re.search(p, password)) for p in (r"[a-z]", r"[A-Z]", r"\d", r"[^A-Za-z0-9]"))

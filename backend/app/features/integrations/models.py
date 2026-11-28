@@ -42,6 +42,11 @@ class Integration(PublicId, Base):
     kind: Mapped[str] = mapped_column(String(20))
     url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Types de documents autorisés (ex. ["facture"]) ; le type du modèle associé est aussi autorisé.
+    # Liste vide : aucun envoi possible tant que l'administrateur n'a pas choisi les types.
+    doc_types: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    # Types sensibles (CV, RH, relevé bancaire…) explicitement autorisés par un administrateur ; vide par défaut
+    sensitive_types: Mapped[list | None] = mapped_column(JSON, nullable=True)
     auto_send: Mapped[bool] = mapped_column(Boolean, default=False)
     # Ancien format {champ_cible: champ_source}, tenu à jour pour compatibilité ; la référence est mapping_rows
     mapping: Mapped[dict | None] = mapped_column(JSON, nullable=True)
@@ -75,6 +80,8 @@ class IntegrationDelivery(PublicId, Base):
     auto: Mapped[bool] = mapped_column(Boolean, default=False)
     ok: Mapped[bool] = mapped_column(Boolean, default=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    erp_id: Mapped[str | None] = mapped_column(String(100), nullable=True)  # enregistrement créé dans l'ERP
+    resend: Mapped[bool] = mapped_column(Boolean, default=False)  # renvoi volontaire, confirmé par l'utilisateur
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
     integration: Mapped[Integration] = relationship()
     document: Mapped[Document] = relationship()

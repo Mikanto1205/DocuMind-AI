@@ -53,6 +53,13 @@ def _summary(db: Session, integ: Integration, privileged: bool) -> dict:
         "enabled": integ.enabled,
         "auto_send": integ.auto_send,
         "configured": not connection_service.missing(integ),
+        # Types acceptés (choisis + modèle associé), types choisis seuls, type imposé par le modèle
+        "doc_types": sorted(delivery_service.allowed_types(integ)),
+        "doc_types_own": sorted(set(integ.doc_types or [])),
+        "template_doc_type": tpl.doc_type if tpl else None,
+        # Types sensibles autorisés explicitement, et types considérés comme sensibles (pour l'interface)
+        "sensitive_types": sorted(set(integ.sensitive_types or [])),
+        "sensitive_known": sorted(delivery_service.SENSITIVE_TYPES | {"contrat"}),
         "template": {"id": str(tpl.uuid), "name": tpl.name, "version": tpl.version} if tpl else None,
         "template_version": integ.template_version,
         "outdated": bool(tpl and integ.template_version is not None and tpl.version > integ.template_version),
@@ -85,7 +92,7 @@ def create_integration(
     name = body.name.strip()
     if db.query(Integration.id).filter(Integration.tenant_id == tid, Integration.name == name).first():
         raise HTTPException(status_code=409, detail=f"Une intégration nommée « {name} » existe déjà.")
-    integ = Integration(tenant_id=tid, name=name, kind=body.kind, enabled=False)
+    integ = Integration(tenant_id=tid, name=name, kind=body.kind, enabled=False, doc_types=[], sensitive_types=[])
     db.add(integ)
     db.flush()
     log_action(db, admin.id, "integration.create", "integration", integ.id, {"nom": name, "type": body.kind})
@@ -116,6 +123,10 @@ def update_integration(
         integ.enabled = body.enabled
     if body.auto_send is not None:
         integ.auto_send = body.auto_send
+    if body.doc_types is not None:
+        integ.doc_types = sorted(set(body.doc_types))
+    if body.sensitive_types is not None:
+        integ.sensitive_types = sorted(set(body.sensitive_types))
     if body.mapping is not None:  # ancien format {cible: source} : repris en lignes, contrôlé comme les autres
         legacy = [{"target": t, "source": s, "type": tf.source_kind(s) or "texte"} for t, s in body.mapping.items()]
         _save_rows(db, integ, admin, legacy, integ.template)
@@ -125,7 +136,12 @@ def update_integration(
         "integration.update",
         "integration",
         integ.id,
-        {"enabled": integ.enabled, "auto_send": integ.auto_send},
+        {
+            "enabled": integ.enabled,
+            "auto_send": integ.auto_send,
+            "types": integ.doc_types,
+            "sensibles": integ.sensitive_types,
+        },
     )
     db.commit()
     db.refresh(integ)
@@ -314,10 +330,13 @@ def deliveries(
     status: Literal["ok", "erreur"] | None = None,
     days: int | None = Query(None, ge=1, le=365),
     limit: int = Query(200, ge=1, le=1000),
+    offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
     user: User = Depends(require_roles("admin", "superviseur", "auditeur")),
 ):
-    """Historique des envois : résumé par système cible et liste filtrable (système, réussis/échoués, période)."""
+    """Historique des envois : résumé par système cible et liste filtrable (système, réussis/échoués, période),
+    paginée côté serveur (limit/offset). `total` = nombre d'envois correspondant aux filtres ; `counts` = compteurs
+    Tous / Réussis / Échecs pour le système et la période choisis (indépendants du filtre de résultat)."""
     tid = require_tenant()
     scope = [IntegrationDelivery.tenant_id == tid]
     if days:  # s'applique aussi aux compteurs par système, pour qu'ils correspondent à la liste
@@ -360,8 +379,18 @@ def deliveries(
     if integration:
         integ = get_owned(db, Integration, integration, "Intégration introuvable")
         q = q.filter(IntegrationDelivery.integration_id == integ.id)
+    ok_n, err_n = (
+        q.with_entities(
+            func.count(IntegrationDelivery.id).filter(IntegrationDelivery.ok.is_(True)),
+            func.count(IntegrationDelivery.id).filter(IntegrationDelivery.ok.is_(False)),
+        )
+        .order_by(None)
+        .one()
+    )
+    counts = {"all": ok_n + err_n, "ok": ok_n, "erreur": err_n}
     if status:
         q = q.filter(IntegrationDelivery.ok.is_(status == "ok"))
+    total = counts[status] if status else counts["all"]
     items = [
         {
             "id": str(d.uuid),
@@ -375,15 +404,20 @@ def deliveries(
             },
             "auto": d.auto,
             "ok": d.ok,
+            "resend": bool(d.resend),
+            "erp_id": d.erp_id,
             # Message compréhensible pour tous ; détail technique réservé aux administrateurs (diagnostic)
             "erreur": None if d.ok else transmission_errors.describe(d.error),
             "error": None if d.ok or user.role != "admin" else transmission_errors.scrub(d.error or "non enregistré"),
             "user_name": d.user.full_name if d.user else None,
             "created_at": d.created_at.isoformat(),
         }
-        for d in q.order_by(IntegrationDelivery.created_at.desc()).limit(limit)
+        # Tri stable (date puis id) : une page ne répète ni ne saute aucun envoi
+        for d in q.order_by(IntegrationDelivery.created_at.desc(), IntegrationDelivery.id.desc())
+        .offset(offset)
+        .limit(limit)
     ]
-    return {"systems": systems, "items": items}
+    return {"systems": systems, "items": items, "total": total, "counts": counts}
 
 
 @router.post("/integrations/{integ_id}/send/{doc_id}")
@@ -392,6 +426,7 @@ def send(
     doc_id: UUID,
     db: Session = Depends(get_db),
     user: User = Depends(require_roles("superviseur", "admin")),
+    force: bool = Query(False, description="Renvoi volontaire d'un document déjà transmis (après confirmation)"),
 ):
     integ = get_owned(db, Integration, integ_id, "Intégration introuvable")
     doc = get_owned(db, Document, doc_id, "Document introuvable")
@@ -400,7 +435,7 @@ def send(
     if doc.status not in ("valide", "integre"):
         raise HTTPException(status_code=409, detail="Seuls les documents validés peuvent être envoyés")
     try:
-        return delivery_service.deliver(db, integ, doc, user.id)
+        return delivery_service.deliver(db, integ, doc, user.id, force=force)
     except delivery_service.DeliveryFailed as exc:
         raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
 
