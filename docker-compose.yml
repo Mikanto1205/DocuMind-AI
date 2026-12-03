@@ -17,6 +17,7 @@ services:
       TESSERACT_CMD: tesseract
       OCR_LANGS: fra+eng+ara
       UPLOAD_DIR: /app/storage/uploads
+      INBOX_DIR: /app/storage/inbox
       CORS_ORIGINS: http://localhost:5173
       FRAUD_ML_ENABLED: ${FRAUD_ML_ENABLED:-true}
       FRAUD_ML_THRESHOLD: ${FRAUD_ML_THRESHOLD:-0.65}

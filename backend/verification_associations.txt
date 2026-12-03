@@ -1,0 +1,128 @@
+====================================================================================================
+1. ASSOCIATIONS DÉDUITES DES CLÉS ÉTRANGÈRES (avec contrôle sur les données)
+====================================================================================================
+Lecture : enfant.colonne -> parent | côté parent | côté enfant | observé dans les données
+  ai_configurations.run_id -> reference_runs.id | reference_runs: 0..1 | ai_configurations: 0..* | max 2 enfant(s) par parent ; 6 parent(s) sur 8 sans enfant ; 0 valeur(s) NULL
+  ai_configurations.tenant_id -> tenants.id | tenants: 1 | ai_configurations: 0..* | max 3 enfant(s) par parent ; 1 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+  anomalies.document_id -> documents.id | documents: 1 | anomalies: 0..* | max 3 enfant(s) par parent ; 11 parent(s) sur 44 sans enfant ; 0 valeur(s) NULL
+  anomalies.resolved_by -> users.id | users: 0..1 | anomalies: 0..* | max 0 enfant(s) par parent ; 5 parent(s) sur 5 sans enfant ; 59 valeur(s) NULL
+  anomalies.tenant_id -> tenants.id | tenants: 1 | anomalies: 0..* | max 59 enfant(s) par parent ; 1 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+  assistant_conversation_documents.conversation_id -> assistant_conversations.id | assistant_conversations: 1 | assistant_conversation_documents: 0..* | max 8 enfant(s) par parent ; 0 parent(s) sur 8 sans enfant ; 0 valeur(s) NULL
+  assistant_conversation_documents.document_id -> documents.id | documents: 1 | assistant_conversation_documents: 0..* | max 5 enfant(s) par parent ; 30 parent(s) sur 44 sans enfant ; 0 valeur(s) NULL
+  assistant_conversation_documents.tenant_id -> tenants.id | tenants: 1 | assistant_conversation_documents: 0..* | max 32 enfant(s) par parent ; 1 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+  assistant_conversations.tenant_id -> tenants.id | tenants: 1 | assistant_conversations: 0..* | max 8 enfant(s) par parent ; 1 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+  assistant_conversations.user_id -> users.id | users: 1 | assistant_conversations: 0..* | max 3 enfant(s) par parent ; 2 parent(s) sur 5 sans enfant ; 0 valeur(s) NULL
+  assistant_messages.conversation_id -> assistant_conversations.id | assistant_conversations: 1 | assistant_messages: 0..* | max 14 enfant(s) par parent ; 0 parent(s) sur 8 sans enfant ; 0 valeur(s) NULL
+  assistant_messages.tenant_id -> tenants.id | tenants: 1 | assistant_messages: 0..* | max 32 enfant(s) par parent ; 1 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+  audit_logs.tenant_id -> tenants.id | tenants: 1 | audit_logs: 0..* | max 1802 enfant(s) par parent ; 0 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+  business_rules.tenant_id -> tenants.id | tenants: 1 | business_rules: 0..* | max 2 enfant(s) par parent ; 1 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+  contract_analyses.document_id -> documents.id | documents: 1 | contract_analyses: 0..1 | max 1 enfant(s) par parent ; 40 parent(s) sur 44 sans enfant ; 0 valeur(s) NULL
+  contract_analyses.parent_document_id -> documents.id | documents: 0..1 | contract_analyses: 0..* | max 0 enfant(s) par parent ; 44 parent(s) sur 44 sans enfant ; 4 valeur(s) NULL
+  contract_analyses.tenant_id -> tenants.id | tenants: 1 | contract_analyses: 0..* | max 4 enfant(s) par parent ; 1 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+  document_chunks.document_id -> documents.id | documents: 1 | document_chunks: 0..* | max 0 enfant(s) par parent ; 44 parent(s) sur 44 sans enfant ; 0 valeur(s) NULL
+  document_chunks.tenant_id -> tenants.id | tenants: 1 | document_chunks: 0..* | max 0 enfant(s) par parent ; 2 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+  document_comments.document_id -> documents.id | documents: 1 | document_comments: 0..* | max 2 enfant(s) par parent ; 37 parent(s) sur 44 sans enfant ; 0 valeur(s) NULL
+  document_comments.tenant_id -> tenants.id | tenants: 1 | document_comments: 0..* | max 12 enfant(s) par parent ; 1 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+  document_comments.user_id -> users.id | users: 0..1 | document_comments: 0..* | max 7 enfant(s) par parent ; 2 parent(s) sur 5 sans enfant ; 0 valeur(s) NULL
+  document_embeddings.document_id -> documents.id | documents: 1 | document_embeddings: 0..1 | max 0 enfant(s) par parent ; 44 parent(s) sur 44 sans enfant ; 0 valeur(s) NULL
+  document_embeddings.tenant_id -> tenants.id | tenants: 0..1 | document_embeddings: 0..* | max 0 enfant(s) par parent ; 2 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+  document_index_states.document_id -> documents.id | documents: 1 | document_index_states: 0..1 | max 0 enfant(s) par parent ; 44 parent(s) sur 44 sans enfant ; 0 valeur(s) NULL
+  document_index_states.tenant_id -> tenants.id | tenants: 1 | document_index_states: 0..* | max 0 enfant(s) par parent ; 2 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+  document_lines.document_id -> documents.id | documents: 1 | document_lines: 0..* | max 15 enfant(s) par parent ; 15 parent(s) sur 44 sans enfant ; 0 valeur(s) NULL
+  document_lines.tenant_id -> tenants.id | tenants: 1 | document_lines: 0..* | max 87 enfant(s) par parent ; 1 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+  documents.assigned_to -> users.id | users: 0..1 | documents: 0..* | max 2 enfant(s) par parent ; 4 parent(s) sur 5 sans enfant ; 42 valeur(s) NULL
+  documents.tenant_id -> tenants.id | tenants: 1 | documents: 0..* | max 44 enfant(s) par parent ; 1 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+  documents.uploaded_by -> users.id | users: 0..1 | documents: 0..* | max 36 enfant(s) par parent ; 2 parent(s) sur 5 sans enfant ; 0 valeur(s) NULL
+  embedding_configs.tenant_id -> tenants.id | tenants: 1 | embedding_configs: 0..1 | max 0 enfant(s) par parent ; 2 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+  erp_templates.tenant_id -> tenants.id | tenants: 1 | erp_templates: 0..* | max 5 enfant(s) par parent ; 1 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+  extraction_fields.document_id -> documents.id | documents: 1 | extraction_fields: 0..* | max 23 enfant(s) par parent ; 1 parent(s) sur 44 sans enfant ; 0 valeur(s) NULL
+  extraction_fields.tenant_id -> tenants.id | tenants: 1 | extraction_fields: 0..* | max 555 enfant(s) par parent ; 1 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+  field_aliases.tenant_id -> tenants.id | tenants: 0..1 | field_aliases: 0..* | max 9 enfant(s) par parent ; 1 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+  finetune_exports.tenant_id -> tenants.id | tenants: 1 | finetune_exports: 0..* | max 2 enfant(s) par parent ; 1 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+  integration_deliveries.document_id -> documents.id | documents: 1 | integration_deliveries: 0..* | max 31 enfant(s) par parent ; 33 parent(s) sur 44 sans enfant ; 0 valeur(s) NULL
+  integration_deliveries.integration_id -> integrations.id | integrations: 1 | integration_deliveries: 0..* | max 26 enfant(s) par parent ; 0 parent(s) sur 3 sans enfant ; 0 valeur(s) NULL
+  integration_deliveries.tenant_id -> tenants.id | tenants: 1 | integration_deliveries: 0..* | max 50 enfant(s) par parent ; 1 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+  integration_deliveries.user_id -> users.id | users: 0..1 | integration_deliveries: 0..* | max 23 enfant(s) par parent ; 3 parent(s) sur 5 sans enfant ; 13 valeur(s) NULL
+  integrations.template_id -> erp_templates.id | erp_templates: 0..1 | integrations: 0..* | max 0 enfant(s) par parent ; 5 parent(s) sur 5 sans enfant ; 3 valeur(s) NULL
+  integrations.tenant_id -> tenants.id | tenants: 1 | integrations: 0..* | max 3 enfant(s) par parent ; 1 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+  learning_events.created_by -> users.id | users: 0..1 | learning_events: 0..* | max 0 enfant(s) par parent ; 5 parent(s) sur 5 sans enfant ; 0 valeur(s) NULL
+  learning_events.related_reference_run_id -> reference_runs.id | reference_runs: 0..1 | learning_events: 0..* | max 0 enfant(s) par parent ; 8 parent(s) sur 8 sans enfant ; 0 valeur(s) NULL
+  learning_events.tenant_id -> tenants.id | tenants: 1 | learning_events: 0..* | max 0 enfant(s) par parent ; 2 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+  notification_preferences.tenant_id -> tenants.id | tenants: 1 | notification_preferences: 0..* | max 1 enfant(s) par parent ; 1 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+  notification_preferences.user_id -> users.id | users: 1 | notification_preferences: 0..1 | max 1 enfant(s) par parent ; 4 parent(s) sur 5 sans enfant ; 0 valeur(s) NULL
+  notification_states.notification_id -> notifications.id | notifications: 1 | notification_states: 0..* | max 1 enfant(s) par parent ; 11 parent(s) sur 14 sans enfant ; 0 valeur(s) NULL
+  notification_states.user_id -> users.id | users: 1 | notification_states: 0..* | max 3 enfant(s) par parent ; 4 parent(s) sur 5 sans enfant ; 0 valeur(s) NULL
+  notifications.document_id -> documents.id | documents: 0..1 | notifications: 0..* | max 4 enfant(s) par parent ; 40 parent(s) sur 44 sans enfant ; 7 valeur(s) NULL
+  notifications.tenant_id -> tenants.id | tenants: 1 | notifications: 0..* | max 14 enfant(s) par parent ; 1 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+  notifications.user_id -> users.id | users: 0..1 | notifications: 0..* | max 4 enfant(s) par parent ; 4 parent(s) sur 5 sans enfant ; 10 valeur(s) NULL
+  purchase_anomaly_states.tenant_id -> tenants.id | tenants: 1 | purchase_anomaly_states: 0..* | max 1 enfant(s) par parent ; 1 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+  purchase_links.doc_a -> documents.id | documents: 1 | purchase_links: 0..* | max 0 enfant(s) par parent ; 44 parent(s) sur 44 sans enfant ; 0 valeur(s) NULL
+  purchase_links.doc_b -> documents.id | documents: 1 | purchase_links: 0..* | max 0 enfant(s) par parent ; 44 parent(s) sur 44 sans enfant ; 0 valeur(s) NULL
+  purchase_links.tenant_id -> tenants.id | tenants: 1 | purchase_links: 0..* | max 0 enfant(s) par parent ; 2 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+  reference_cases.document_id -> documents.id | documents: 1 | reference_cases: 0..1 | max 1 enfant(s) par parent ; 38 parent(s) sur 44 sans enfant ; 0 valeur(s) NULL
+  reference_cases.tenant_id -> tenants.id | tenants: 0..1 | reference_cases: 0..* | max 6 enfant(s) par parent ; 1 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+  reference_runs.tenant_id -> tenants.id | tenants: 0..1 | reference_runs: 0..* | max 8 enfant(s) par parent ; 1 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+  rule_suggestions.document_id -> documents.id | documents: 0..1 | rule_suggestions: 0..* | max 1 enfant(s) par parent ; 43 parent(s) sur 44 sans enfant ; 0 valeur(s) NULL
+  rule_suggestions.tenant_id -> tenants.id | tenants: 1 | rule_suggestions: 0..* | max 1 enfant(s) par parent ; 1 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+  users.tenant_id -> tenants.id | tenants: 1 | users: 0..* | max 5 enfant(s) par parent ; 1 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+  validation_events.document_id -> documents.id | documents: 1 | validation_events: 0..* | max 40 enfant(s) par parent ; 0 parent(s) sur 44 sans enfant ; 0 valeur(s) NULL
+  validation_events.tenant_id -> tenants.id | tenants: 1 | validation_events: 0..* | max 228 enfant(s) par parent ; 1 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+  validation_events.user_id -> users.id | users: 0..1 | validation_events: 0..* | max 112 enfant(s) par parent ; 2 parent(s) sur 5 sans enfant ; 76 valeur(s) NULL
+  vector_index_runs.tenant_id -> tenants.id | tenants: 1 | vector_index_runs: 0..* | max 0 enfant(s) par parent ; 2 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+  vector_search_feedback.document_id -> documents.id | documents: 1 | vector_search_feedback: 0..* | max 0 enfant(s) par parent ; 44 parent(s) sur 44 sans enfant ; 0 valeur(s) NULL
+  vector_search_feedback.tenant_id -> tenants.id | tenants: 1 | vector_search_feedback: 0..* | max 0 enfant(s) par parent ; 2 parent(s) sur 2 sans enfant ; 0 valeur(s) NULL
+
+====================================================================================================
+2. TABLES D'ASSOCIATION (relations * – *)
+====================================================================================================
+  assistant_conversation_documents associe : assistant_conversations <-> documents   (clé : ('conversation_id', 'document_id'), unicité sur les deux clés étrangères)
+  notification_states associe : notifications <-> users   (clé : ('id',), unicité sur les deux clés étrangères)
+  purchase_links associe : documents <-> documents   (clé : ('id',), unicité sur les deux clés étrangères)
+
+====================================================================================================
+3. RÉFÉRENCES SANS CLÉ ÉTRANGÈRE (colonnes *_id ou *_by)
+====================================================================================================
+  ai_configurations.adopted_by (INTEGER) : aucune clé étrangère
+  anomalies.related_document_id (INTEGER) : aucune clé étrangère
+  audit_logs.user_id (INTEGER) : aucune clé étrangère
+  audit_logs.entity_id (INTEGER) : aucune clé étrangère
+  audit_seals.last_entry_id (INTEGER) : aucune clé étrangère
+  business_rules.updated_by (INTEGER) : aucune clé étrangère
+  business_rules.suggestion_id (INTEGER) : aucune clé étrangère
+  contract_analyses.analyzed_by (INTEGER) : aucune clé étrangère
+  contract_analyses.reviewed_by (INTEGER) : aucune clé étrangère
+  embedding_configs.updated_by (INTEGER) : aucune clé étrangère
+  erp_templates.created_by (INTEGER) : aucune clé étrangère
+  erp_templates.updated_by (INTEGER) : aucune clé étrangère
+  extraction_fields.alias_rule_id (INTEGER) : aucune clé étrangère
+  field_aliases.created_by (INTEGER) : aucune clé étrangère
+  field_aliases.decided_by (INTEGER) : aucune clé étrangère
+  finetune_exports.created_by (INTEGER) : aucune clé étrangère
+  integration_deliveries.erp_id (VARCHAR(100)) : aucune clé étrangère
+  integrations.mapping_updated_by (INTEGER) : aucune clé étrangère
+  purchase_anomaly_states.updated_by (INTEGER) : aucune clé étrangère
+  purchase_links.decided_by (INTEGER) : aucune clé étrangère
+  reference_cases.created_by (INTEGER) : aucune clé étrangère
+  reference_runs.created_by (INTEGER) : aucune clé étrangère
+  reference_runs.decided_by (INTEGER) : aucune clé étrangère
+  rule_suggestions.decided_by (INTEGER) : aucune clé étrangère
+  rule_suggestions.rule_id (INTEGER) : aucune clé étrangère
+  vector_index_runs.started_by (INTEGER) : aucune clé étrangère
+  vector_search_feedback.user_id (INTEGER) : aucune clé étrangère
+
+====================================================================================================
+4. UNICITÉS COMPOSITES (contraintes d'association)
+====================================================================================================
+  document_chunks : (document_id, model, chunk_index) unique
+  erp_templates : (tenant_id, name) unique
+  field_aliases : (tenant_id, alias) unique
+  notification_states : (notification_id, user_id) unique
+  notifications : (tenant_id, dedup_key) unique
+  purchase_anomaly_states : (tenant_id, key) unique
+  purchase_links : (tenant_id, doc_a, doc_b) unique
+  rule_suggestions : (tenant_id, dedup_key) unique
+
+====================================================================================================
+5. TABLES SANS AUCUNE ASSOCIATION
+====================================================================================================
+  audit_seals

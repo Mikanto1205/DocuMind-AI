@@ -1,0 +1,774 @@
+TABLES : 36
+MOTEUR : postgresql
+EXTENSIONS : pgcrypto 1.4, plpgsql 1.0, unaccent 1.1
+
+================================================================================
+TABLE ai_configurations  (3 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('ai_configurations_id_seq'::regclass) | PK | -
+    tenant_id | INTEGER | NOT NULL | - | - | tenants.id
+    model | VARCHAR(80) | NOT NULL | - | - | -
+    prompt_version | VARCHAR(20) | NULL | - | - | -
+    previous_model | VARCHAR(80) | NULL | - | - | -
+    run_id | INTEGER | NULL | - | - | reference_runs.id
+    active | BOOLEAN | NOT NULL | - | - | -
+    adopted_by | INTEGER | NULL | - | - | -
+    adopted_at | TIMESTAMP WITH TIME ZONE | NOT NULL | - | - | -
+    note | TEXT | NULL | - | - | -
+  index :
+    ix_ai_configurations_active : (active)
+    ix_ai_configurations_tenant_id : (tenant_id)
+
+================================================================================
+TABLE anomalies  (59 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('anomalies_id_seq'::regclass) | PK | -
+    tenant_id | INTEGER | NOT NULL | - | - | tenants.id
+    document_id | INTEGER | NOT NULL | - | - | documents.id
+    kind | VARCHAR(25) | NOT NULL | - | - | -
+    severity | VARCHAR(10) | NOT NULL | - | - | -
+    message | TEXT | NOT NULL | - | - | -
+    related_document_id | INTEGER | NULL | - | - | -
+    resolved | BOOLEAN | NOT NULL | - | - | -
+    created_at | TIMESTAMP WITH TIME ZONE | NOT NULL | - | - | -
+    uuid | UUID | NOT NULL | gen_random_uuid() | - | -
+    resolved_by | INTEGER | NULL | - | - | users.id
+    resolved_at | TIMESTAMP WITH TIME ZONE | NULL | - | - | -
+    resolution_note | TEXT | NULL | - | - | -
+  index :
+    ix_anomalies_document_id : (document_id)
+    ix_anomalies_tenant : (tenant_id)
+    ix_anomalies_tenant_id : (tenant_id)
+    ix_anomalies_uuid : (uuid) UNIQUE
+
+================================================================================
+TABLE assistant_conversation_documents  (32 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    conversation_id | INTEGER | NOT NULL | - | PK | assistant_conversations.id
+    document_id | INTEGER | NOT NULL | - | PK | documents.id
+    tenant_id | INTEGER | NOT NULL | - | - | tenants.id
+    origin | VARCHAR(10) | NOT NULL | - | - | -
+    added_at | TIMESTAMP WITH TIME ZONE | NOT NULL | - | - | -
+  index :
+    ix_assistant_conversation_documents_tenant_id : (tenant_id)
+
+================================================================================
+TABLE assistant_conversations  (8 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('assistant_conversations_id_seq'::regclass) | PK | -
+    tenant_id | INTEGER | NOT NULL | - | - | tenants.id
+    user_id | INTEGER | NOT NULL | - | - | users.id
+    title | VARCHAR(120) | NOT NULL | - | - | -
+    created_at | TIMESTAMP WITH TIME ZONE | NOT NULL | - | - | -
+    updated_at | TIMESTAMP WITH TIME ZONE | NOT NULL | - | - | -
+    uuid | UUID | NOT NULL | - | - | -
+    pinned | BOOLEAN | NOT NULL | false | - | -
+    archived_at | TIMESTAMP WITH TIME ZONE | NULL | - | - | -
+    shared | BOOLEAN | NOT NULL | false | - | -
+  index :
+    ix_assistant_conversations_tenant_id : (tenant_id)
+    ix_assistant_conversations_updated_at : (updated_at)
+    ix_assistant_conversations_user_id : (user_id)
+    ix_assistant_conversations_uuid : (uuid) UNIQUE
+
+================================================================================
+TABLE assistant_messages  (32 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('assistant_messages_id_seq'::regclass) | PK | -
+    tenant_id | INTEGER | NOT NULL | - | - | tenants.id
+    conversation_id | INTEGER | NOT NULL | - | - | assistant_conversations.id
+    role | VARCHAR(10) | NOT NULL | - | - | -
+    text | TEXT | NOT NULL | - | - | -
+    data | JSON | NULL | - | - | -
+    created_at | TIMESTAMP WITH TIME ZONE | NOT NULL | - | - | -
+  index :
+    ix_assistant_messages_conversation_id : (conversation_id)
+    ix_assistant_messages_tenant_id : (tenant_id)
+
+================================================================================
+TABLE audit_logs  (1837 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('audit_logs_id_seq'::regclass) | PK | -
+    tenant_id | INTEGER | NOT NULL | - | - | tenants.id
+    user_id | INTEGER | NULL | - | - | -
+    action | VARCHAR(60) | NOT NULL | - | - | -
+    entity | VARCHAR(40) | NOT NULL | - | - | -
+    entity_id | INTEGER | NULL | - | - | -
+    details | JSON | NOT NULL | - | - | -
+    ts | VARCHAR(40) | NOT NULL | - | - | -
+    prev_hash | VARCHAR(64) | NOT NULL | - | - | -
+    hash | VARCHAR(64) | NOT NULL | - | - | -
+  index :
+    ix_audit_logs_tenant : (tenant_id)
+    ix_audit_logs_tenant_id : (tenant_id)
+
+================================================================================
+TABLE audit_seals  (379 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('audit_seals_id_seq'::regclass) | PK | -
+    created_at | VARCHAR(40) | NOT NULL | - | - | -
+    last_entry_id | INTEGER | NOT NULL | - | - | -
+    entry_count | INTEGER | NOT NULL | - | - | -
+    merkle_root | VARCHAR(64) | NOT NULL | - | - | -
+    prev_seal_hash | VARCHAR(64) | NOT NULL | - | - | -
+    seal_hash | VARCHAR(64) | NOT NULL | - | - | -
+    signature | VARCHAR(200) | NOT NULL | - | - | -
+    public_key | VARCHAR(64) | NOT NULL | - | - | -
+
+================================================================================
+TABLE business_rules  (2 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('business_rules_id_seq'::regclass) | PK | -
+    tenant_id | INTEGER | NOT NULL | - | - | tenants.id
+    name | VARCHAR(150) | NOT NULL | - | - | -
+    doc_type | VARCHAR(60) | NOT NULL | - | - | -
+    field | VARCHAR(60) | NOT NULL | - | - | -
+    operator | VARCHAR(15) | NOT NULL | - | - | -
+    value | VARCHAR(255) | NULL | - | - | -
+    severity | VARCHAR(10) | NOT NULL | - | - | -
+    active | BOOLEAN | NOT NULL | - | - | -
+    uuid | UUID | NOT NULL | gen_random_uuid() | - | -
+    description | TEXT | NULL | - | - | -
+    category | VARCHAR(20) | NULL | - | - | -
+    created_at | TIMESTAMP WITH TIME ZONE | NULL | - | - | -
+    updated_at | TIMESTAMP WITH TIME ZONE | NULL | - | - | -
+    updated_by | INTEGER | NULL | - | - | -
+    origin | VARCHAR(12) | NOT NULL | 'manuelle'::character varying | - | -
+    suggestion_id | INTEGER | NULL | - | - | -
+  index :
+    ix_business_rules_tenant_id : (tenant_id)
+    ix_business_rules_uuid : (uuid) UNIQUE
+
+================================================================================
+TABLE contract_analyses  (4 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('contract_analyses_id_seq'::regclass) | PK | -
+    tenant_id | INTEGER | NOT NULL | - | - | tenants.id
+    document_id | INTEGER | NOT NULL | - | - | documents.id
+    kind | VARCHAR(20) | NOT NULL | - | - | -
+    category | VARCHAR(30) | NOT NULL | - | - | -
+    subtype | VARCHAR(80) | NULL | - | - | -
+    complement | VARCHAR(30) | NULL | - | - | -
+    risk_level | VARCHAR(10) | NOT NULL | - | - | -
+    confidence | DOUBLE PRECISION | NOT NULL | - | - | -
+    parent_document_id | INTEGER | NULL | - | - | documents.id
+    link_source | VARCHAR(10) | NULL | - | - | -
+    link_reason | VARCHAR(200) | NULL | - | - | -
+    fingerprint | VARCHAR(64) | NOT NULL | - | - | -
+    engine | VARCHAR(20) | NOT NULL | - | - | -
+    result | JSON | NOT NULL | - | - | -
+    status | VARCHAR(12) | NOT NULL | - | - | -
+    analyzed_at | TIMESTAMP WITH TIME ZONE | NOT NULL | - | - | -
+    analyzed_by | INTEGER | NULL | - | - | -
+    reviewed_by | INTEGER | NULL | - | - | -
+    reviewed_at | TIMESTAMP WITH TIME ZONE | NULL | - | - | -
+    review_note | TEXT | NULL | - | - | -
+    uuid | UUID | NOT NULL | - | - | -
+  index :
+    ix_contract_analyses_category : (category)
+    ix_contract_analyses_document_id : (document_id) UNIQUE
+    ix_contract_analyses_kind : (kind)
+    ix_contract_analyses_parent_document_id : (parent_document_id)
+    ix_contract_analyses_risk_level : (risk_level)
+    ix_contract_analyses_tenant_id : (tenant_id)
+    ix_contract_analyses_uuid : (uuid) UNIQUE
+
+================================================================================
+TABLE document_chunks  (0 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('document_chunks_id_seq'::regclass) | PK | -
+    tenant_id | INTEGER | NOT NULL | - | - | tenants.id
+    document_id | INTEGER | NOT NULL | - | - | documents.id
+    chunk_index | INTEGER | NOT NULL | - | - | -
+    text | TEXT | NOT NULL | - | - | -
+    model | VARCHAR(80) | NOT NULL | - | - | -
+    dimension | INTEGER | NOT NULL | - | - | -
+    digest | VARCHAR(64) | NOT NULL | - | - | -
+    vector | JSON | NOT NULL | - | - | -
+    created_at | TIMESTAMP WITH TIME ZONE | NOT NULL | - | - | -
+    page | INTEGER | NULL | - | - | -
+    start_offset | INTEGER | NULL | - | - | -
+  unicites :
+    ux_document_chunks : (document_id, model, chunk_index)
+  index :
+    ix_document_chunks_document_id : (document_id)
+    ix_document_chunks_model : (model)
+    ix_document_chunks_tenant_id : (tenant_id)
+    ux_document_chunks : (document_id, model, chunk_index) UNIQUE
+
+================================================================================
+TABLE document_comments  (12 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('document_comments_id_seq'::regclass) | PK | -
+    tenant_id | INTEGER | NOT NULL | - | - | tenants.id
+    document_id | INTEGER | NOT NULL | - | - | documents.id
+    user_id | INTEGER | NULL | - | - | users.id
+    kind | VARCHAR(20) | NOT NULL | - | - | -
+    text | TEXT | NOT NULL | - | - | -
+    created_at | TIMESTAMP WITH TIME ZONE | NOT NULL | - | - | -
+    uuid | UUID | NOT NULL | gen_random_uuid() | - | -
+  index :
+    ix_document_comments_document_id : (document_id)
+    ix_document_comments_tenant_id : (tenant_id)
+    ix_document_comments_uuid : (uuid) UNIQUE
+
+================================================================================
+TABLE document_embeddings  (0 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    document_id | INTEGER | NOT NULL | - | PK | documents.id
+    model | VARCHAR(80) | NOT NULL | - | - | -
+    digest | VARCHAR(64) | NOT NULL | - | - | -
+    vector | JSON | NOT NULL | - | - | -
+    updated_at | TIMESTAMP WITH TIME ZONE | NOT NULL | - | - | -
+    tenant_id | INTEGER | NULL | - | - | tenants.id
+  index :
+    ix_document_embeddings_tenant : (tenant_id)
+
+================================================================================
+TABLE document_index_states  (0 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    document_id | INTEGER | NOT NULL | - | PK | documents.id
+    tenant_id | INTEGER | NOT NULL | - | - | tenants.id
+    status | VARCHAR(12) | NOT NULL | - | - | -
+    model | VARCHAR(80) | NULL | - | - | -
+    attempts | INTEGER | NOT NULL | - | - | -
+    error | TEXT | NULL | - | - | -
+    updated_at | TIMESTAMP WITH TIME ZONE | NOT NULL | - | - | -
+  index :
+    ix_document_index_states_status : (status)
+    ix_document_index_states_tenant_id : (tenant_id)
+
+================================================================================
+TABLE document_lines  (87 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('document_lines_id_seq'::regclass) | PK | -
+    tenant_id | INTEGER | NOT NULL | - | - | tenants.id
+    document_id | INTEGER | NOT NULL | - | - | documents.id
+    line_no | INTEGER | NOT NULL | - | - | -
+    description | VARCHAR(255) | NULL | - | - | -
+    quantity | DOUBLE PRECISION | NULL | - | - | -
+    unit_price | DOUBLE PRECISION | NULL | - | - | -
+    total | DOUBLE PRECISION | NULL | - | - | -
+    tax_rate | DOUBLE PRECISION | NULL | - | - | -
+    uuid | UUID | NOT NULL | gen_random_uuid() | - | -
+  index :
+    ix_document_lines_document_id : (document_id)
+    ix_document_lines_tenant_id : (tenant_id)
+    ix_document_lines_uuid : (uuid) UNIQUE
+
+================================================================================
+TABLE documents  (44 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('documents_id_seq'::regclass) | PK | -
+    tenant_id | INTEGER | NOT NULL | - | - | tenants.id
+    filename | VARCHAR(255) | NOT NULL | - | - | -
+    stored_path | VARCHAR(500) | NOT NULL | - | - | -
+    mime_type | VARCHAR(100) | NOT NULL | - | - | -
+    size_bytes | BIGINT | NOT NULL | - | - | -
+    sha256 | VARCHAR(64) | NOT NULL | - | - | -
+    doc_type | VARCHAR(60) | NOT NULL | - | - | -
+    status | VARCHAR(20) | NOT NULL | - | - | -
+    stage | VARCHAR(20) | NULL | - | - | -
+    source | VARCHAR(20) | NOT NULL | - | - | -
+    language | VARCHAR(10) | NULL | - | - | -
+    ocr_text | TEXT | NULL | - | - | -
+    ocr_method | VARCHAR(20) | NULL | - | - | -
+    ocr_confidence | DOUBLE PRECISION | NULL | - | - | -
+    global_confidence | DOUBLE PRECISION | NULL | - | - | -
+    engine | VARCHAR(60) | NULL | - | - | -
+    processing_seconds | DOUBLE PRECISION | NULL | - | - | -
+    error_message | TEXT | NULL | - | - | -
+    had_corrections | BOOLEAN | NOT NULL | - | - | -
+    fraud_score | INTEGER | NOT NULL | - | - | -
+    escalated | BOOLEAN | NOT NULL | - | - | -
+    uploaded_by | INTEGER | NULL | - | - | users.id
+    assigned_to | INTEGER | NULL | - | - | users.id
+    created_at | TIMESTAMP WITH TIME ZONE | NOT NULL | - | - | -
+    validated_at | TIMESTAMP WITH TIME ZONE | NULL | - | - | -
+    fraud_score_prev | INTEGER | NOT NULL | 0 | - | -
+    confidence_score | DOUBLE PRECISION | NOT NULL | 1.0 | - | -
+    search_vector | TSVECTOR | NULL | - | - | -
+    doc_type_label | VARCHAR(120) | NULL | - | - | -
+    uuid | UUID | NOT NULL | gen_random_uuid() | - | -
+    structured | JSON | NULL | - | - | -
+    page_starts | JSON | NULL | - | - | -
+  index :
+    ix_documents_confidence_score : (confidence_score)
+    ix_documents_created_at : (created_at)
+    ix_documents_doc_type : (doc_type)
+    ix_documents_search_vector : (search_vector)
+    ix_documents_sha256 : (sha256)
+    ix_documents_status : (status)
+    ix_documents_status_type : (status, doc_type)
+    ix_documents_tenant : (tenant_id)
+    ix_documents_tenant_id : (tenant_id)
+    ix_documents_uuid : (uuid) UNIQUE
+    ix_documents_validated_at : (validated_at)
+
+================================================================================
+TABLE embedding_configs  (0 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('embedding_configs_id_seq'::regclass) | PK | -
+    tenant_id | INTEGER | NOT NULL | - | - | tenants.id
+    provider | VARCHAR(20) | NOT NULL | - | - | -
+    base_url | VARCHAR(255) | NOT NULL | - | - | -
+    model | VARCHAR(80) | NOT NULL | - | - | -
+    api_key_enc | TEXT | NULL | - | - | -
+    dimension | INTEGER | NULL | - | - | -
+    enabled | BOOLEAN | NOT NULL | - | - | -
+    last_test_at | TIMESTAMP WITH TIME ZONE | NULL | - | - | -
+    last_test_ok | BOOLEAN | NULL | - | - | -
+    last_test_error | TEXT | NULL | - | - | -
+    updated_by | INTEGER | NULL | - | - | -
+    updated_at | TIMESTAMP WITH TIME ZONE | NOT NULL | - | - | -
+  index :
+    ix_embedding_configs_tenant_id : (tenant_id) UNIQUE
+
+================================================================================
+TABLE erp_templates  (5 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('erp_templates_id_seq'::regclass) | PK | -
+    tenant_id | INTEGER | NOT NULL | - | - | tenants.id
+    name | VARCHAR(120) | NOT NULL | - | - | -
+    erp | VARCHAR(20) | NOT NULL | - | - | -
+    doc_type | VARCHAR(40) | NOT NULL | - | - | -
+    description | TEXT | NULL | - | - | -
+    rows | JSON | NOT NULL | - | - | -
+    version | INTEGER | NOT NULL | - | - | -
+    builtin_key | VARCHAR(40) | NULL | - | - | -
+    created_by | INTEGER | NULL | - | - | -
+    updated_by | INTEGER | NULL | - | - | -
+    created_at | TIMESTAMP WITH TIME ZONE | NOT NULL | - | - | -
+    updated_at | TIMESTAMP WITH TIME ZONE | NOT NULL | - | - | -
+    uuid | UUID | NOT NULL | - | - | -
+  unicites :
+    ux_erp_templates_tenant_name : (tenant_id, name)
+  index :
+    ix_erp_templates_tenant_id : (tenant_id)
+    ix_erp_templates_uuid : (uuid) UNIQUE
+    ux_erp_templates_tenant_name : (tenant_id, name) UNIQUE
+
+================================================================================
+TABLE extraction_fields  (555 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('extraction_fields_id_seq'::regclass) | PK | -
+    tenant_id | INTEGER | NOT NULL | - | - | tenants.id
+    document_id | INTEGER | NOT NULL | - | - | documents.id
+    name | VARCHAR(60) | NOT NULL | - | - | -
+    value | TEXT | NULL | - | - | -
+    original_value | TEXT | NULL | - | - | -
+    confidence | DOUBLE PRECISION | NOT NULL | - | - | -
+    status | VARCHAR(15) | NOT NULL | - | - | -
+    bbox | JSON | NULL | - | - | -
+    uuid | UUID | NOT NULL | gen_random_uuid() | - | -
+    source_name | VARCHAR(80) | NULL | - | - | -
+    alias_rule_id | INTEGER | NULL | - | - | -
+  index :
+    ix_extraction_fields_alias_rule_id : (alias_rule_id)
+    ix_extraction_fields_document_id : (document_id)
+    ix_extraction_fields_tenant_id : (tenant_id)
+    ix_extraction_fields_uuid : (uuid) UNIQUE
+    ix_extraction_fields_value_search : (None)
+
+================================================================================
+TABLE field_aliases  (9 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('field_aliases_id_seq'::regclass) | PK | -
+    alias | VARCHAR(80) | NOT NULL | - | - | -
+    canonical | VARCHAR(60) | NOT NULL | - | - | -
+    created_at | TIMESTAMP WITH TIME ZONE | NOT NULL | - | - | -
+    tenant_id | INTEGER | NULL | - | - | tenants.id
+    uuid | UUID | NOT NULL | gen_random_uuid() | - | -
+    status | VARCHAR(12) | NOT NULL | 'validee'::character varying | - | -
+    source | VARCHAR(12) | NOT NULL | 'manuel'::character varying | - | -
+    doc_type | VARCHAR(40) | NULL | - | - | -
+    confidence | DOUBLE PRECISION | NULL | - | - | -
+    occurrences | INTEGER | NOT NULL | 0 | - | -
+    created_by | INTEGER | NULL | - | - | -
+    decided_by | INTEGER | NULL | - | - | -
+    decided_at | TIMESTAMP WITH TIME ZONE | NULL | - | - | -
+    note | TEXT | NULL | - | - | -
+    updated_at | TIMESTAMP WITH TIME ZONE | NULL | - | - | -
+  index :
+    ix_field_aliases_status : (status)
+    ix_field_aliases_uuid : (uuid) UNIQUE
+    ux_field_aliases_tenant_alias : (tenant_id, alias) UNIQUE
+
+================================================================================
+TABLE finetune_exports  (2 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('finetune_exports_id_seq'::regclass) | PK | -
+    tenant_id | INTEGER | NOT NULL | - | - | tenants.id
+    created_by | INTEGER | NULL | - | - | -
+    created_at | TIMESTAMP WITH TIME ZONE | NOT NULL | - | - | -
+    criteria | JSON | NOT NULL | - | - | -
+    format | VARCHAR(30) | NOT NULL | - | - | -
+    target | VARCHAR(30) | NOT NULL | - | - | -
+    status | VARCHAR(12) | NOT NULL | - | - | -
+    selected | INTEGER | NOT NULL | - | - | -
+    conforming | INTEGER | NOT NULL | - | - | -
+    nonconforming_included | INTEGER | NOT NULL | - | - | -
+    exported | INTEGER | NOT NULL | - | - | -
+    excluded | JSON | NOT NULL | - | - | -
+    manifest | JSON | NOT NULL | - | - | -
+    filename | VARCHAR(120) | NULL | - | - | -
+    file_ref | VARCHAR(500) | NULL | - | - | -
+    file_size | INTEGER | NULL | - | - | -
+    sha256 | VARCHAR(64) | NULL | - | - | -
+    expires_at | TIMESTAMP WITH TIME ZONE | NULL | - | - | -
+    downloads | INTEGER | NOT NULL | - | - | -
+    last_download_at | TIMESTAMP WITH TIME ZONE | NULL | - | - | -
+    error | TEXT | NULL | - | - | -
+    uuid | UUID | NOT NULL | - | - | -
+  index :
+    ix_finetune_exports_created_at : (created_at)
+    ix_finetune_exports_tenant_id : (tenant_id)
+    ix_finetune_exports_uuid : (uuid) UNIQUE
+
+================================================================================
+TABLE integration_deliveries  (50 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('integration_deliveries_id_seq'::regclass) | PK | -
+    tenant_id | INTEGER | NOT NULL | - | - | tenants.id
+    integration_id | INTEGER | NOT NULL | - | - | integrations.id
+    document_id | INTEGER | NOT NULL | - | - | documents.id
+    user_id | INTEGER | NULL | - | - | users.id
+    auto | BOOLEAN | NOT NULL | - | - | -
+    ok | BOOLEAN | NOT NULL | - | - | -
+    error | TEXT | NULL | - | - | -
+    created_at | TIMESTAMP WITH TIME ZONE | NOT NULL | - | - | -
+    uuid | UUID | NOT NULL | - | - | -
+    erp_id | VARCHAR(100) | NULL | - | - | -
+    resend | BOOLEAN | NOT NULL | false | - | -
+  index :
+    ix_integration_deliveries_created_at : (created_at)
+    ix_integration_deliveries_document_id : (document_id)
+    ix_integration_deliveries_integration_id : (integration_id)
+    ix_integration_deliveries_tenant_id : (tenant_id)
+    ix_integration_deliveries_uuid : (uuid) UNIQUE
+
+================================================================================
+TABLE integrations  (3 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('integrations_id_seq'::regclass) | PK | -
+    tenant_id | INTEGER | NOT NULL | - | - | tenants.id
+    name | VARCHAR(80) | NOT NULL | - | - | -
+    kind | VARCHAR(20) | NOT NULL | - | - | -
+    url | VARCHAR(500) | NULL | - | - | -
+    enabled | BOOLEAN | NOT NULL | - | - | -
+    auto_send | BOOLEAN | NOT NULL | - | - | -
+    mapping | JSON | NULL | - | - | -
+    uuid | UUID | NOT NULL | gen_random_uuid() | - | -
+    mapping_rows | JSON | NULL | - | - | -
+    template_id | INTEGER | NULL | - | - | erp_templates.id
+    template_version | INTEGER | NULL | - | - | -
+    mapping_updated_at | TIMESTAMP WITH TIME ZONE | NULL | - | - | -
+    mapping_updated_by | INTEGER | NULL | - | - | -
+    config | JSON | NULL | - | - | -
+    secret_enc | TEXT | NULL | - | - | -
+    last_test_at | TIMESTAMP WITH TIME ZONE | NULL | - | - | -
+    last_test_ok | BOOLEAN | NULL | - | - | -
+    last_test_error | TEXT | NULL | - | - | -
+    template_snapshot | JSON | NULL | - | - | -
+    doc_types | JSON | NULL | - | - | -
+    sensitive_types | JSON | NULL | - | - | -
+  index :
+    ix_integrations_template_id : (template_id)
+    ix_integrations_tenant_id : (tenant_id)
+    ix_integrations_uuid : (uuid) UNIQUE
+
+================================================================================
+TABLE learning_events  (0 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('learning_events_id_seq'::regclass) | PK | -
+    tenant_id | INTEGER | NOT NULL | - | - | tenants.id
+    event_type | VARCHAR(30) | NOT NULL | - | - | -
+    title | VARCHAR(255) | NOT NULL | - | - | -
+    domain | VARCHAR(30) | NOT NULL | - | - | -
+    description | TEXT | NULL | - | - | -
+    origin | VARCHAR(255) | NULL | - | - | -
+    status | VARCHAR(20) | NOT NULL | - | - | -
+    related_suggestion_key | VARCHAR(255) | NULL | - | - | -
+    related_reference_run_id | INTEGER | NULL | - | - | reference_runs.id
+    created_at | TIMESTAMP WITH TIME ZONE | NOT NULL | - | - | -
+    created_by | INTEGER | NULL | - | - | users.id
+    uuid | UUID | NOT NULL | - | - | -
+  index :
+    ix_learning_events_created_at : (created_at)
+    ix_learning_events_event_type : (event_type)
+    ix_learning_events_tenant_id : (tenant_id)
+    ix_learning_events_uuid : (uuid) UNIQUE
+
+================================================================================
+TABLE notification_preferences  (1 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('notification_preferences_id_seq'::regclass) | PK | -
+    tenant_id | INTEGER | NOT NULL | - | - | tenants.id
+    user_id | INTEGER | NOT NULL | - | - | users.id
+    settings | JSON | NOT NULL | - | - | -
+    updated_at | TIMESTAMP WITH TIME ZONE | NOT NULL | - | - | -
+  unicites :
+    notification_preferences_user_id_key : (user_id)
+  index :
+    ix_notification_preferences_tenant_id : (tenant_id)
+    notification_preferences_user_id_key : (user_id) UNIQUE
+
+================================================================================
+TABLE notification_states  (3 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('notification_states_id_seq'::regclass) | PK | -
+    notification_id | INTEGER | NOT NULL | - | - | notifications.id
+    user_id | INTEGER | NOT NULL | - | - | users.id
+    read_at | TIMESTAMP WITH TIME ZONE | NULL | - | - | -
+    archived_at | TIMESTAMP WITH TIME ZONE | NULL | - | - | -
+  unicites :
+    uq_notification_state : (notification_id, user_id)
+  index :
+    ix_notification_states_notification_id : (notification_id)
+    ix_notification_states_user_id : (user_id)
+    uq_notification_state : (notification_id, user_id) UNIQUE
+
+================================================================================
+TABLE notifications  (14 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('notifications_id_seq'::regclass) | PK | -
+    tenant_id | INTEGER | NOT NULL | - | - | tenants.id
+    user_id | INTEGER | NULL | - | - | users.id
+    document_id | INTEGER | NULL | - | - | documents.id
+    kind | VARCHAR(40) | NOT NULL | - | - | -
+    title | VARCHAR(200) | NOT NULL | - | - | -
+    message | TEXT | NOT NULL | - | - | -
+    severity | VARCHAR(10) | NOT NULL | - | - | -
+    payload | JSON | NULL | - | - | -
+    read_at | TIMESTAMP WITH TIME ZONE | NULL | - | - | -
+    created_at | TIMESTAMP WITH TIME ZONE | NOT NULL | - | - | -
+    uuid | UUID | NOT NULL | gen_random_uuid() | - | -
+    type | VARCHAR(10) | NOT NULL | 'alerte'::character varying | - | -
+    category | VARCHAR(20) | NULL | - | - | -
+    priority | VARCHAR(10) | NOT NULL | 'info'::character varying | - | -
+    link | VARCHAR(300) | NULL | - | - | -
+    dedup_key | VARCHAR(200) | NULL | - | - | -
+    audience | VARCHAR(80) | NULL | - | - | -
+    updated_at | TIMESTAMP WITH TIME ZONE | NULL | - | - | -
+  index :
+    ix_notifications_category : (category)
+    ix_notifications_created : (created_at)
+    ix_notifications_created_at : (created_at)
+    ix_notifications_doc : (document_id)
+    ix_notifications_document_id : (document_id)
+    ix_notifications_kind : (kind)
+    ix_notifications_tenant : (tenant_id)
+    ix_notifications_tenant_id : (tenant_id)
+    ix_notifications_user : (user_id)
+    ix_notifications_user_id : (user_id)
+    ix_notifications_uuid : (uuid) UNIQUE
+    ux_notifications_dedup : (tenant_id, dedup_key) UNIQUE
+
+================================================================================
+TABLE purchase_anomaly_states  (1 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('purchase_anomaly_states_id_seq'::regclass) | PK | -
+    tenant_id | INTEGER | NOT NULL | - | - | tenants.id
+    key | VARCHAR(200) | NOT NULL | - | - | -
+    status | VARCHAR(12) | NOT NULL | - | - | -
+    note | TEXT | NULL | - | - | -
+    updated_by | INTEGER | NULL | - | - | -
+    updated_at | TIMESTAMP WITH TIME ZONE | NOT NULL | - | - | -
+    uuid | UUID | NOT NULL | - | - | -
+  unicites :
+    ux_purchase_anomaly_states_key : (tenant_id, key)
+  index :
+    ix_purchase_anomaly_states_tenant_id : (tenant_id)
+    ix_purchase_anomaly_states_uuid : (uuid) UNIQUE
+    ux_purchase_anomaly_states_key : (tenant_id, key) UNIQUE
+
+================================================================================
+TABLE purchase_links  (0 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('purchase_links_id_seq'::regclass) | PK | -
+    tenant_id | INTEGER | NOT NULL | - | - | tenants.id
+    doc_a | INTEGER | NOT NULL | - | - | documents.id
+    doc_b | INTEGER | NOT NULL | - | - | documents.id
+    decision | VARCHAR(10) | NOT NULL | - | - | -
+    note | TEXT | NULL | - | - | -
+    decided_by | INTEGER | NULL | - | - | -
+    decided_at | TIMESTAMP WITH TIME ZONE | NOT NULL | - | - | -
+    uuid | UUID | NOT NULL | - | - | -
+  unicites :
+    ux_purchase_links_pair : (tenant_id, doc_a, doc_b)
+  index :
+    ix_purchase_links_doc_a : (doc_a)
+    ix_purchase_links_doc_b : (doc_b)
+    ix_purchase_links_tenant_id : (tenant_id)
+    ix_purchase_links_uuid : (uuid) UNIQUE
+    ux_purchase_links_pair : (tenant_id, doc_a, doc_b) UNIQUE
+
+================================================================================
+TABLE reference_cases  (6 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('reference_cases_id_seq'::regclass) | PK | -
+    document_id | INTEGER | NOT NULL | - | - | documents.id
+    name | VARCHAR(255) | NOT NULL | - | - | -
+    doc_type | VARCHAR(60) | NOT NULL | - | - | -
+    ocr_text | TEXT | NOT NULL | - | - | -
+    expected | JSON | NOT NULL | - | - | -
+    created_by | INTEGER | NULL | - | - | -
+    created_at | TIMESTAMP WITH TIME ZONE | NOT NULL | - | - | -
+    tenant_id | INTEGER | NULL | - | - | tenants.id
+    uuid | UUID | NOT NULL | gen_random_uuid() | - | -
+  index :
+    ix_reference_cases_document_id : (document_id) UNIQUE
+    ix_reference_cases_tenant : (tenant_id)
+    ix_reference_cases_uuid : (uuid) UNIQUE
+
+================================================================================
+TABLE reference_runs  (8 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('reference_runs_id_seq'::regclass) | PK | -
+    mode | VARCHAR(15) | NOT NULL | - | - | -
+    model | VARCHAR(80) | NULL | - | - | -
+    status | VARCHAR(10) | NOT NULL | - | - | -
+    total | INTEGER | NOT NULL | - | - | -
+    done | INTEGER | NOT NULL | - | - | -
+    precision | DOUBLE PRECISION | NULL | - | - | -
+    classification_accuracy | DOUBLE PRECISION | NULL | - | - | -
+    baseline | BOOLEAN | NOT NULL | - | - | -
+    verdict | VARCHAR(15) | NULL | - | - | -
+    summary | JSON | NULL | - | - | -
+    details | JSON | NULL | - | - | -
+    error | TEXT | NULL | - | - | -
+    created_by | INTEGER | NULL | - | - | -
+    started_at | TIMESTAMP WITH TIME ZONE | NOT NULL | - | - | -
+    finished_at | TIMESTAMP WITH TIME ZONE | NULL | - | - | -
+    tenant_id | INTEGER | NULL | - | - | tenants.id
+    uuid | UUID | NOT NULL | gen_random_uuid() | - | -
+    prompt_version | VARCHAR(20) | NULL | - | - | -
+    decision | VARCHAR(10) | NULL | - | - | -
+    decided_by | INTEGER | NULL | - | - | -
+    decided_at | TIMESTAMP WITH TIME ZONE | NULL | - | - | -
+    decision_note | TEXT | NULL | - | - | -
+  index :
+    ix_reference_runs_tenant : (tenant_id)
+    ix_reference_runs_uuid : (uuid) UNIQUE
+
+================================================================================
+TABLE rule_suggestions  (1 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('rule_suggestions_id_seq'::regclass) | PK | -
+    tenant_id | INTEGER | NOT NULL | - | - | tenants.id
+    document_id | INTEGER | NULL | - | - | documents.id
+    dedup_key | VARCHAR(200) | NOT NULL | - | - | -
+    source | VARCHAR(20) | NOT NULL | - | - | -
+    engine | VARCHAR(20) | NOT NULL | - | - | -
+    name | VARCHAR(150) | NOT NULL | - | - | -
+    description | TEXT | NULL | - | - | -
+    doc_type | VARCHAR(60) | NOT NULL | - | - | -
+    field | VARCHAR(60) | NOT NULL | - | - | -
+    operator | VARCHAR(15) | NOT NULL | - | - | -
+    value | VARCHAR(255) | NULL | - | - | -
+    severity | VARCHAR(10) | NOT NULL | - | - | -
+    needs_value | BOOLEAN | NOT NULL | - | - | -
+    reason | TEXT | NOT NULL | - | - | -
+    evidence | JSON | NULL | - | - | -
+    documents_count | INTEGER | NOT NULL | - | - | -
+    document_ids | JSON | NULL | - | - | -
+    status | VARCHAR(12) | NOT NULL | - | - | -
+    decision | VARCHAR(12) | NULL | - | - | -
+    modified | BOOLEAN | NOT NULL | - | - | -
+    decision_note | TEXT | NULL | - | - | -
+    decided_by | INTEGER | NULL | - | - | -
+    decided_at | TIMESTAMP WITH TIME ZONE | NULL | - | - | -
+    rule_id | INTEGER | NULL | - | - | -
+    created_at | TIMESTAMP WITH TIME ZONE | NOT NULL | - | - | -
+    updated_at | TIMESTAMP WITH TIME ZONE | NULL | - | - | -
+    uuid | UUID | NOT NULL | - | - | -
+  index :
+    ix_rule_suggestions_document_id : (document_id)
+    ix_rule_suggestions_tenant_id : (tenant_id)
+    ix_rule_suggestions_uuid : (uuid) UNIQUE
+    ux_rule_suggestions_key : (tenant_id, dedup_key) UNIQUE
+
+================================================================================
+TABLE tenants  (2 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('tenants_id_seq'::regclass) | PK | -
+    name | VARCHAR(120) | NOT NULL | - | - | -
+    slug | VARCHAR(60) | NOT NULL | - | - | -
+    is_active | BOOLEAN | NOT NULL | - | - | -
+    created_at | TIMESTAMP WITH TIME ZONE | NOT NULL | - | - | -
+  unicites :
+    tenants_name_key : (name)
+  index :
+    ix_tenants_slug : (slug) UNIQUE
+    tenants_name_key : (name) UNIQUE
+
+================================================================================
+TABLE users  (5 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('users_id_seq'::regclass) | PK | -
+    tenant_id | INTEGER | NOT NULL | - | - | tenants.id
+    email | VARCHAR(255) | NOT NULL | - | - | -
+    full_name | VARCHAR(150) | NOT NULL | - | - | -
+    hashed_password | VARCHAR(255) | NOT NULL | - | - | -
+    role | VARCHAR(20) | NOT NULL | - | - | -
+    is_active | BOOLEAN | NOT NULL | - | - | -
+    created_at | TIMESTAMP WITH TIME ZONE | NOT NULL | - | - | -
+    uuid | UUID | NOT NULL | gen_random_uuid() | - | -
+  index :
+    ix_users_email : (email)
+    ix_users_email_lower : (None)
+    ix_users_tenant : (tenant_id)
+    ix_users_tenant_id : (tenant_id)
+    ix_users_uuid : (uuid) UNIQUE
+
+================================================================================
+TABLE validation_events  (228 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('validation_events_id_seq'::regclass) | PK | -
+    tenant_id | INTEGER | NOT NULL | - | - | tenants.id
+    document_id | INTEGER | NOT NULL | - | - | documents.id
+    user_id | INTEGER | NULL | - | - | users.id
+    action | VARCHAR(30) | NOT NULL | - | - | -
+    details | JSON | NOT NULL | - | - | -
+    created_at | TIMESTAMP WITH TIME ZONE | NOT NULL | - | - | -
+    uuid | UUID | NOT NULL | gen_random_uuid() | - | -
+  index :
+    ix_validation_events_document_id : (document_id)
+    ix_validation_events_tenant_id : (tenant_id)
+    ix_validation_events_uuid : (uuid) UNIQUE
+
+================================================================================
+TABLE vector_index_runs  (0 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('vector_index_runs_id_seq'::regclass) | PK | -
+    tenant_id | INTEGER | NOT NULL | - | - | tenants.id
+    kind | VARCHAR(15) | NOT NULL | - | - | -
+    model | VARCHAR(80) | NULL | - | - | -
+    status | VARCHAR(10) | NOT NULL | - | - | -
+    total | INTEGER | NOT NULL | - | - | -
+    done | INTEGER | NOT NULL | - | - | -
+    ok | INTEGER | NOT NULL | - | - | -
+    failed | INTEGER | NOT NULL | - | - | -
+    chunks | INTEGER | NOT NULL | - | - | -
+    errors | JSON | NULL | - | - | -
+    started_by | INTEGER | NULL | - | - | -
+    started_at | TIMESTAMP WITH TIME ZONE | NOT NULL | - | - | -
+    finished_at | TIMESTAMP WITH TIME ZONE | NULL | - | - | -
+  index :
+    ix_vector_index_runs_tenant_id : (tenant_id)
+
+================================================================================
+TABLE vector_search_feedback  (0 ligne(s))
+  colonnes : nom | type | NULL | defaut | PK | FK
+    id | INTEGER | NOT NULL | nextval('vector_search_feedback_id_seq'::regclass) | PK | -
+    tenant_id | INTEGER | NOT NULL | - | - | tenants.id
+    user_id | INTEGER | NULL | - | - | -
+    query | VARCHAR(300) | NOT NULL | - | - | -
+    document_id | INTEGER | NOT NULL | - | - | documents.id
+    chunk_index | INTEGER | NULL | - | - | -
+    model | VARCHAR(80) | NOT NULL | - | - | -
+    rating | VARCHAR(10) | NOT NULL | - | - | -
+    created_at | TIMESTAMP WITH TIME ZONE | NOT NULL | - | - | -
+  index :
+    ix_vector_search_feedback_document_id : (document_id)
+    ix_vector_search_feedback_tenant_id : (tenant_id)

@@ -1,0 +1,618 @@
+
+============================================================================================
+0. CONTEXTE TECHNIQUE
+============================================================================================
+  Dossier backend : G:\Projets ARATO\DocuMind-AI\backend
+      fastapi 0.162.0
+      uvicorn 0.54.0
+      sqlalchemy 2.1.6
+      pydantic 2.14.1
+      alembic 1.20.1
+      psycopg2-binary : non installé
+      psycopg 3.3.6
+      pytesseract 0.3.13
+      cryptography 50.0.2
+      pyjwt 2.15.1
+      python-jose : non installé
+      passlib : non installé
+      bcrypt 5.0.0
+      scikit-learn 1.9.1
+      groq : non installé
+      openai : non installé
+      httpx 0.28.1
+      boto3 1.43.119
+      pytest 9.1.1
+  Version PostgreSQL :
+      PostgreSQL 18.0 on x86_64-windows, compiled by msvc-19.44.35217, 64-bit
+  Extensions PostgreSQL :
+      plpgsql
+      pgcrypto
+      unaccent
+
+============================================================================================
+1. AUTHENTIFICATION ET SÉCURITÉ
+============================================================================================
+
+--- Mécanismes présents dans le code
+  JWT : 16 occurrence(s)
+      backend\verification_besoins_techniques.py:88  safe("versions", lambda: versions(["fastapi", "uvicorn", "sqlalchemy", "pydantic", "alembic", "psycopg2-binary", "psycopg", "pytesseract", "
+      backend\verification_besoins_techniques.py:95  for lab, pat in [("JWT", r"\bjwt\b|jose|pyjwt"), ("Hachage des mots de passe", r"bcrypt|argon2|passlib|pbkdf2"), ("Schéma OAuth2 / Bearer", 
+      backend\tests\test_security.py:7  import jwt
+  Hachage des mots de passe : 7 occurrence(s)
+      backend\verification_besoins_techniques.py:88  safe("versions", lambda: versions(["fastapi", "uvicorn", "sqlalchemy", "pydantic", "alembic", "psycopg2-binary", "psycopg", "pytesseract", "
+      backend\verification_besoins_techniques.py:95  for lab, pat in [("JWT", r"\bjwt\b|jose|pyjwt"), ("Hachage des mots de passe", r"bcrypt|argon2|passlib|pbkdf2"), ("Schéma OAuth2 / Bearer", 
+      backend\app\core\security.py:1  """Authentification : mots de passe (bcrypt), jetons JWT, limitation des tentatives (OWASP A07, ISO 27001 A.8.5)."""
+  Schéma OAuth2 / Bearer : 3 occurrence(s)
+      backend\verification_besoins_techniques.py:95  for lab, pat in [("JWT", r"\bjwt\b|jose|pyjwt"), ("Hachage des mots de passe", r"bcrypt|argon2|passlib|pbkdf2"), ("Schéma OAuth2 / Bearer", 
+      backend\app\core\deps.py:5  from fastapi.security import OAuth2PasswordBearer
+      backend\app\core\deps.py:13  oauth2 = OAuth2PasswordBearer(tokenUrl='***')
+  Contrôle des rôles : 202 occurrence(s)
+      backend\verification_besoins_techniques.py:96  ("Contrôle des rôles", r"require_role|require_roles|has_role|allowed_roles|role\s*(==|in|not in)\s"), ("Chiffrement Fernet", r"Fernet"),
+      backend\tests\test_acces_documents.py:46  for i, role in ROLES.items():
+      backend\tests\test_acces_documents.py:121  if role == "operateur":
+  Chiffrement Fernet : 10 occurrence(s)
+      backend\verification_besoins_techniques.py:96  ("Contrôle des rôles", r"require_role|require_roles|has_role|allowed_roles|role\s*(==|in|not in)\s"), ("Chiffrement Fernet", r"Fernet"),
+      backend\verification_besoins_techniques.py:140  ("Calcul d'empreinte SHA-256", r"sha256"), ("Stockage S3 / RustFS / MinIO", r"boto3|s3|rustfs|minio"), ("Stockage local", r"UPLOAD|storage_p
+      backend\app\core\storage.py:1  """Stockage des fichiers déposés, toujours chiffrés (Fernet) : sur S3 si activé et joignable, sinon sur disque."""
+  CORS : 3 occurrence(s)
+      backend\verification_besoins_techniques.py:97  ("CORS", r"CORSMiddleware"), ("Limitation de débit", r"slowapi|rate_?limit|Limiter\("), ("HTTPS / hôtes de confiance", r"HTTPSRedirect|Trust
+      backend\app\main.py:7  from fastapi.middleware.cors import CORSMiddleware
+      backend\app\main.py:62  CORSMiddleware,
+  Limitation de débit : 1 occurrence(s)
+      backend\verification_besoins_techniques.py:97  ("CORS", r"CORSMiddleware"), ("Limitation de débit", r"slowapi|rate_?limit|Limiter\("), ("HTTPS / hôtes de confiance", r"HTTPSRedirect|Trust
+  HTTPS / hôtes de confiance : 1 occurrence(s)
+      backend\verification_besoins_techniques.py:97  ("CORS", r"CORSMiddleware"), ("Limitation de débit", r"slowapi|rate_?limit|Limiter\("), ("HTTPS / hôtes de confiance", r"HTTPSRedirect|Trust
+  Expiration du jeton : 112 occurrence(s)
+      backend\verification_besoins_techniques.py:55  SAFE_NAMES = re.compile(r"(model|provider|storage|mode|max|allowed|algorithm|expire|cors|ocr|lang|chunk|dimension|debug|env|dpi|threshold|se
+      backend\verification_besoins_techniques.py:98  ("Expiration du jeton", r"expire|exp\b|timedelta")]:
+      backend\tests\test_apprentissage_calculs.py:40  dates = [start + dt.timedelta(days=1), start + dt.timedelta(days=1, hours=3), start + dt.timedelta(days=3)]
+
+--- Routes de l'API (décorateurs FastAPI) par fichier
+      app\main.py                                             1
+      app\features\anomalies\fraud_router.py                  2
+      app\features\anomalies\router.py                        4
+      app\features\assistant\router.py                        12
+      app\features\audit\integrity_router.py                  9
+      app\features\audit\router.py                            5
+      app\features\auth\router.py                             2
+      app\features\bank\router.py                             1
+      app\features\contracts\router.py                        8
+      app\features\dashboard\router.py                        1
+      app\features\dashboard\savings_router.py                1
+      app\features\deliveries\router.py                       1
+      app\features\documents\preview_router.py                2
+      app\features\documents\router.py                        12
+      app\features\exceptions\router.py                       7
+      app\features\finance\router.py                          5
+      app\features\hr\router.py                               1
+      app\features\insights\alerts_router.py                  1
+      app\features\insights\router.py                         9
+      app\features\integrations\router.py                     13
+      app\features\notifications\router.py                    9
+      app\features\purchases\router.py                        10
+      app\features\quality\router.py                          47
+      app\features\rules\router.py                            15
+      app\features\system\router.py                           6
+      app\features\users\router.py                            5
+  Total de routes : 189
+
+--- Comptes et rôles en base
+  Utilisateurs par rôle et état :
+      admin | True | 1
+      auditeur | True | 1
+      superviseur | False | 1
+      superviseur | True | 2
+  Algorithme de hachage (préfixe uniquement) :
+      $2b$ | 5
+  Organisations :
+      total=2, actives=2
+
+--- Configuration (valeurs sensibles masquées)
+  Configuration lue dans app.core.config
+      ACCESS_TOKEN_EXPIRE_MINUTES = <défini>
+      AUDIT_RETIRED_KEYS = <défini>
+      AUDIT_SEAL_INTERVAL = <défini>
+      AUDIT_SIGNING_KEY = <défini>
+      CASHFLOW_ALERT_RATIO = <défini>
+      CONFIDENCE_THRESHOLD = 0.85
+      CORS_ORIGINS = http://localhost:5173,http://172.21.240.1:5173
+      DATABASE_URL = <défini>
+      DEFAULT_TENANT_SLUG = <défini>
+      DOLIBARR_API_KEY = <vide>
+      DOLIBARR_URL = <vide>
+      EMBED_ALLOW_LOCAL = <vide>
+      EMBED_API_KEY = <vide>
+      EMBED_BASE_URL = <vide>
+      EMBED_ENABLED = <défini>
+      EMBED_MODEL = 
+      EMBED_TIMEOUT = 60
+      ENVIRONMENT = development
+      ERP_ALLOW_LOCAL = <vide>
+      EXCEPTION_CONFIDENCE = <défini>
+      FEWSHOT_EXAMPLES = <défini>
+      FILE_ENCRYPTION_KEY = <défini>
+      FINANCE_OWN_NAMES = <vide>
+      FINETUNE_RETENTION_DAYS = <défini>
+      FRAUD_ML_ENABLED = <défini>
+      FRAUD_ML_MODEL_PATH = ./models/fraud_iforest.joblib
+      FRAUD_ML_THRESHOLD = 0.65
+      GROQ_ALLOWED_TYPES = facture,bon_commande,bon_livraison,recu
+      GROQ_API_KEY = <défini>
+      GROQ_BASE_URL = <défini>
+      GROQ_DISABLED_TENANTS = <vide>
+      GROQ_MASK_NAMES = <défini>
+      GROQ_MAX_TOKENS = <défini>
+      GROQ_MODE = actif
+      GROQ_MODEL = qwen/qwen3.8-27b
+      GROQ_NER_MODEL = fr_core_news_sm
+      GROQ_TIMEOUT = 120
+      IMAP_FOLDER = <défini>
+      IMAP_HOST = <vide>
+      IMAP_INTERVAL = <défini>
+      IMAP_PASSWORD = <vide>
+      IMAP_PORT = <défini>
+      IMAP_USER = <vide>
+      INBOX_DIR = <défini>
+      INBOX_INTERVAL = <défini>
+      JOB_WORKERS = <défini>
+      KAFKA_BOOTSTRAP = <défini>
+      KAFKA_ENABLED = <défini>
+      KEYCLOAK_CLIENT_ID = <défini>
+      KEYCLOAK_ENABLED = <défini>
+      KEYCLOAK_REALM = <défini>
+      KEYCLOAK_URL = <défini>
+      LEARNING_TRIGGER = <défini>
+      LINE_MAX = 200
+      LOGIN_LOCKOUT_MINUTES = <défini>
+      LOGIN_MAX_ATTEMPTS = 5
+      MANUAL_MINUTES_PER_DOC = <défini>
+      MAX_PAGES = 10
+      MAX_UPLOAD_MB = 10
+      METRICS_TOKEN = <vide>
+      ML_MAPPING_ENABLED = <défini>
+      OCR_DPI = 200
+      OCR_LANGS = fra+eng+ara
+      ODOO_DB = <vide>
+      ODOO_PASSWORD = <vide>
+      ODOO_URL = <vide>
+      ODOO_USER = <vide>
+      PREPROCESS = <défini>
+      PREPROCESS_ROTATE = <défini>
+      REFERENCE_TOLERANCE = <défini>
+      RETENTION_YEARS = <défini>
+      REVIEW_SECONDS_CLEAN = <défini>
+      REVIEW_SECONDS_CORRECTED = <défini>
+      S3_ACCESS_KEY = <défini>
+      S3_BUCKET = documind
+      S3_ENABLED = <défini>
+      S3_ENDPOINT = <défini>
+      S3_SECRET_KEY = <défini>
+      SCANNER_DPI = 200
+      SECRET_KEY = <défini>
+      TESSDATA_DIR = <défini>
+      TESSERACT_CMD = <défini>
+      TSA_ENABLED = <défini>
+      TSA_TIMEOUT = 20
+      TSA_URL = <défini>
+      UPLOAD_DIR = <défini>
+      WEBHOOK_ALLOW_PRIVATE = <défini>
+      is_production = <défini>
+      model_computed_fields = {}
+      model_config = {'extra': 'ignore', 'arbitrary_types_allowed': True, 'validate_default': True, '
+      model_extra = None
+      model_fields = {'ENVIRONMENT': FieldInfo(annotation=str, required=False, default='development')
+      model_fields_set = {'MAX_PAGES', 'IMAP_FOLDER', 'AUDIT_RETIRED_KEYS', 'S3_ENDPOINT', 'KEYCLOAK_REAL
+  Fichier backend\.env : variables définies
+      DATABASE_URL = ***
+      SECRET_KEY = ***
+      FILE_ENCRYPTION_KEY = ***
+      ACCESS_TOKEN_EXPIRE_MINUTES = ***
+      FERNET_KEY = ***
+      FEWSHOT_EXAMPLES = ***
+      GROQ_API_KEY = ***
+      GROQ_MODEL = qwen/qwen3.8-27b
+      EMBED_ENABLED = ***
+      TESSERACT_CMD = ***
+      OCR_LANGS = fra+eng+ara
+      OCR_DPI = 200
+      MAX_PAGES = 10
+      PREPROCESS = ***
+      PREPROCESS_ROTATE = ***
+      UPLOAD_DIR = ***
+      MAX_UPLOAD_MB = 10
+      CORS_ORIGINS = http://localhost:5173,http://172.21.240.1:5173
+      RETENTION_YEARS = ***
+      AUDIT_SEAL_INTERVAL = ***
+      REFERENCE_TOLERANCE = ***
+      MANUAL_MINUTES_PER_DOC = ***
+      REVIEW_SECONDS_CLEAN = ***
+      REVIEW_SECONDS_CORRECTED = ***
+      CASHFLOW_ALERT_RATIO = ***
+      FRAUD_ML_ENABLED = ***
+      FRAUD_ML_THRESHOLD = 0.65
+      FRAUD_ML_MODEL_PATH = ./models/fraud_iforest.joblib
+      INBOX_DIR = ***
+      INBOX_INTERVAL = ***
+      IMAP_HOST = ***
+      IMAP_PORT = ***
+      IMAP_USER = ***
+      IMAP_PASSWORD = ***
+      IMAP_FOLDER = ***
+      IMAP_INTERVAL = ***
+      ODOO_URL = ***
+      ODOO_DB = ***
+      ODOO_USER = ***
+      ODOO_PASSWORD = ***
+      DOLIBARR_URL = ***
+      DOLIBARR_API_KEY = ***
+      TSA_URL = ***
+      TSA_ENABLED = ***
+      TSA_TIMEOUT = 20
+      SCANNER_DPI = 200
+      LINE_MAX = 200
+      ML_MAPPING_ENABLED = ***
+      KAFKA_BOOTSTRAP = ***
+      KAFKA_ENABLED = ***
+      S3_ENDPOINT = ***
+      S3_ACCESS_KEY = ***
+      S3_SECRET_KEY = ***
+      S3_BUCKET = documind
+      S3_ENABLED = ***
+      KEYCLOAK_URL = ***
+      KEYCLOAK_REALM = ***
+      KEYCLOAK_CLIENT_ID = ***
+      KEYCLOAK_ENABLED = ***
+      TESSDATA_DIR = ***
+      AUDIT_SIGNING_KEY = ***
+      AUDIT_RETIRED_KEYS = ***
+  Fichier .env : variables définies
+      DB_PASSWORD = ***
+      SECRET_KEY = ***
+      DOMAIN = ***
+      OLLAMA_MODEL = llama3.2:1b
+      FRAUD_ML_ENABLED = ***
+      FRAUD_ML_THRESHOLD = 0.65
+      ODOO_URL = ***
+      ODOO_DB = ***
+      ODOO_USER = ***
+      ODOO_PASSWORD = ***
+      DOLIBARR_URL = ***
+      DOLIBARR_API_KEY = ***
+      KAFKA_ENABLED = ***
+      S3_ACCESS_KEY = ***
+      S3_SECRET_KEY = ***
+      S3_BUCKET = documind
+      S3_ENABLED = ***
+      KEYCLOAK_ADMIN = ***
+      KEYCLOAK_ADMIN_PASSWORD = ***
+      KEYCLOAK_REALM = ***
+      KEYCLOAK_CLIENT_ID = ***
+      KEYCLOAK_ENABLED = ***
+      GRAFANA_PASSWORD = ***
+
+============================================================================================
+2. GESTION ET VALIDATION DES DONNÉES
+============================================================================================
+  Tables=36  colonnes=456  NOT NULL=296  clés étrangères=69  unicités=36  contraintes CHECK=0  index=122
+
+--- Validation côté code
+  Modèles Pydantic (BaseModel) : 53 occurrence(s)
+      backend\app\core\schemas.py:14  class ORM(BaseModel):
+  Validateurs Pydantic : 13 occurrence(s)
+      backend\verification_besoins_techniques.py:128  for lab, pat in [("Modèles Pydantic (BaseModel)", r"class \w+\(.*BaseModel.*\)"), ("Validateurs Pydantic", r"field_validator|@validator|mode
+  Contraintes Field(...) : 124 occurrence(s)
+      backend\verification_besoins_techniques.py:128  for lab, pat in [("Modèles Pydantic (BaseModel)", r"class \w+\(.*BaseModel.*\)"), ("Validateurs Pydantic", r"field_validator|@validator|mode
+  Types énumérés (Enum / Literal) : 38 occurrence(s)
+      backend\app\core\config.py:58  GROQ_MODE: Literal["actif", "simulation", "coupe"] = "actif"
+  Erreurs HTTP levées (HTTPException) : 186 occurrence(s)
+      backend\verification_besoins_techniques.py:129  ("Types énumérés (Enum / Literal)", r"\(Enum\)|Literal\["), ("Erreurs HTTP levées (HTTPException)", r"HTTPException"), ("Migrations Alembic"
+  Migrations Alembic : 7 occurrence(s)
+      backend\verification_besoins_techniques.py:88  safe("versions", lambda: versions(["fastapi", "uvicorn", "sqlalchemy", "pydantic", "alembic", "psycopg2-binary", "psycopg", "pytesseract", "
+
+--- Intégrité en pratique
+  Documents sans champ extrait :
+      1 document(s)
+  Statuts des documents :
+      a_valider | 22
+      valide | 10
+      integre | 9
+      rejete | 2
+      erreur | 1
+  Statuts des champs extraits :
+      ok | 401
+      a_verifier | 151
+      corrige | 3
+
+============================================================================================
+3. GESTION DES DOCUMENTS
+============================================================================================
+
+--- Formats, tailles et stockage dans le code
+  Formats / types MIME acceptés : 129 occurrence(s)
+      backend\verification_besoins_techniques.py:55  SAFE_NAMES = re.compile(r"(model|provider|storage|mode|max|allowed|algorithm|expire|cors|ocr|lang|chunk|dimension|debug|env|dpi|threshold|se
+      backend\verification_besoins_techniques.py:96  ("Contrôle des rôles", r"require_role|require_roles|has_role|allowed_roles|role\s*(==|in|not in)\s"), ("Chiffrement Fernet", r"Fernet"),
+      backend\verification_besoins_techniques.py:139  for lab, pat in [("Formats / types MIME acceptés", r"allowed|mime|content_type|\.pdf|\.png|\.jpe?g|\.tiff?"), ("Taille maximale", r"max_?(up
+      backend\verification_besoins_techniques.py:144  qshow("Types MIME", "select mime_type, count(*) from documents group by 1 order by 2 desc")
+  Taille maximale : 11 occurrence(s)
+      backend\app\core\config.py:92  MAX_UPLOAD_MB: int = 10
+      backend\app\features\assistant\conversations.py:29  MAX_PAGE_SIZE = 50
+      backend\app\features\assistant\conversations.py:120  size = max(1, min(size, MAX_PAGE_SIZE))
+      backend\app\features\assistant\router.py:99  size: Annotated[int, Query(ge=1, le=conversation_service.MAX_PAGE_SIZE)] = 20,
+  Calcul d'empreinte SHA-256 : 52 occurrence(s)
+      backend\verification_besoins_techniques.py:140  ("Calcul d'empreinte SHA-256", r"sha256"), ("Stockage S3 / RustFS / MinIO", r"boto3|s3|rustfs|minio"), ("Stockage local", r"UPLOAD|storage_p
+      backend\verification_besoins_techniques.py:147  qshow("Empreintes dupliquées", "select count(*) from (select sha256 from documents group by tenant_id, sha256 having count(*)>1) t", lambda 
+      backend\verification_besoins_techniques.py:182  for lab, pat in [("Écriture dans le journal d'audit", r"audit_log|AuditLog|log_audit|write_audit"), ("Chaînage / hachage", r"prev_hash|hashl
+      backend\tests\test_acces_documents.py:50  size_bytes=1, sha256=f"{i:064d}", doc_type=t, status="valide", ocr_text=text))  # fmt: skip
+  Stockage S3 / RustFS / MinIO : 47 occurrence(s)
+      backend\verification_besoins_techniques.py:88  safe("versions", lambda: versions(["fastapi", "uvicorn", "sqlalchemy", "pydantic", "alembic", "psycopg2-binary", "psycopg", "pytesseract", "
+      backend\verification_besoins_techniques.py:140  ("Calcul d'empreinte SHA-256", r"sha256"), ("Stockage S3 / RustFS / MinIO", r"boto3|s3|rustfs|minio"), ("Stockage local", r"UPLOAD|storage_p
+      backend\tests\test_security.py:153  monkeypatch.setattr(settings, "S3_ENABLED", False)
+      backend\tests\test_security.py:163  def test_s3_indisponible_bascule_sur_disque(tmp_path, monkeypatch):
+  Stockage local : 53 occurrence(s)
+      backend\verification_besoins_techniques.py:139  for lab, pat in [("Formats / types MIME acceptés", r"allowed|mime|content_type|\.pdf|\.png|\.jpe?g|\.tiff?"), ("Taille maximale", r"max_?(up
+      backend\verification_besoins_techniques.py:140  ("Calcul d'empreinte SHA-256", r"sha256"), ("Stockage S3 / RustFS / MinIO", r"boto3|s3|rustfs|minio"), ("Stockage local", r"UPLOAD|storage_p
+      backend\tests\test_audit_labels.py:60  ("document.upload", "creation", "reussie"),
+      backend\tests\test_security.py:152  monkeypatch.setattr(settings, "UPLOAD_DIR", str(tmp_path))
+  Chiffrement des fichiers : 40 occurrence(s)
+      backend\verification_besoins_techniques.py:96  ("Contrôle des rôles", r"require_role|require_roles|has_role|allowed_roles|role\s*(==|in|not in)\s"), ("Chiffrement Fernet", r"Fernet"),
+      backend\verification_besoins_techniques.py:140  ("Calcul d'empreinte SHA-256", r"sha256"), ("Stockage S3 / RustFS / MinIO", r"boto3|s3|rustfs|minio"), ("Stockage local", r"UPLOAD|storage_p
+      backend\tests\test_erp_mapping.py:124  monkeypatch.setattr(connection, "_decrypt", lambda v: "mot-de-passe-odoo")
+      backend\tests\test_pipeline_types.py:358  assert "mot de passe" in user_error(ValueError("document closed or encrypted"))
+
+--- Documents en base
+  Nombre de documents par organisation :
+      2 | 44
+  Types MIME :
+      application/pdf | 32
+      image/png | 12
+  Canaux d'ingestion :
+      upload | 44
+  Taille des fichiers (Mo) min / moyenne / max :
+      0.001 / 0.316 / 1.567
+  Empreintes dupliquées :
+      6 groupe(s) de doublons
+  Emplacement de stockage (premier segment du chemin) :
+      G: | 42
+      .. | 2
+  Documents rattachés à des conversations :
+      32
+
+============================================================================================
+4. TRAITEMENT DOCUMENTAIRE ET INTELLIGENCE ARTIFICIELLE
+============================================================================================
+
+--- OCR (Tesseract)
+  Version : tesseract v5.5.3.20260724
+  Langues installées : ara, eng, fra, osd
+
+--- Traitement et IA dans le code
+  OCR (pytesseract / pdf2image / fitz) : 17 occurrence(s)
+      backend\verification_besoins_techniques.py:88  safe("versions", lambda: versions(["fastapi", "uvicorn", "sqlalchemy", "pydantic", "alembic", "psycopg2-binary", "psycopg", "pytesseract", "
+      backend\verification_besoins_techniques.py:161  for lab, pat in [("OCR (pytesseract / pdf2image / fitz)", r"pytesseract|pdf2image|fitz|pdfplumber|PyPDF"), ("Fournisseur LLM (Groq / Qwen / 
+  Fournisseur LLM (Groq / Qwen / OpenAI / Ollama) : 183 occurrence(s)
+      backend\verification_besoins_techniques.py:88  safe("versions", lambda: versions(["fastapi", "uvicorn", "sqlalchemy", "pydantic", "alembic", "psycopg2-binary", "psycopg", "pytesseract", "
+      backend\verification_besoins_techniques.py:161  for lab, pat in [("OCR (pytesseract / pdf2image / fitz)", r"pytesseract|pdf2image|fitz|pdfplumber|PyPDF"), ("Fournisseur LLM (Groq / Qwen / 
+  Embeddings / RAG : 203 occurrence(s)
+      backend\verification_besoins_techniques.py:55  SAFE_NAMES = re.compile(r"(model|provider|storage|mode|max|allowed|algorithm|expire|cors|ocr|lang|chunk|dimension|debug|env|dpi|threshold|se
+      backend\verification_besoins_techniques.py:162  ("Embeddings / RAG", r"embedding|chunk|rag\b|cosine"), ("Machine Learning (scikit-learn)", r"sklearn|scikit|IsolationForest|LogisticRegressi
+  Machine Learning (scikit-learn) : 8 occurrence(s)
+      backend\verification_besoins_techniques.py:88  safe("versions", lambda: versions(["fastapi", "uvicorn", "sqlalchemy", "pydantic", "alembic", "psycopg2-binary", "psycopg", "pytesseract", "
+      backend\verification_besoins_techniques.py:162  ("Embeddings / RAG", r"embedding|chunk|rag\b|cosine"), ("Machine Learning (scikit-learn)", r"sklearn|scikit|IsolationForest|LogisticRegressi
+  Score de fraude : 66 occurrence(s)
+      backend\verification_besoins_techniques.py:163  ("Score de fraude", r"fraud"), ("Règles métier (moteur)", r"business_rule|BusinessRule|operator"), ("Classification des documents", r"classi
+      backend\app\routers.py:5  from app.features.anomalies.fraud_router import router as fraud_router
+  Règles métier (moteur) : 133 occurrence(s)
+      backend\verification_besoins_techniques.py:163  ("Score de fraude", r"fraud"), ("Règles métier (moteur)", r"business_rule|BusinessRule|operator"), ("Classification des documents", r"classi
+      backend\verification_besoins_techniques.py:170  qshow("Règles métier (actives, origine)", "select active, origin, count(*) from business_rules group by 1,2")
+  Classification des documents : 576 occurrence(s)
+      backend\verification_besoins_techniques.py:163  ("Score de fraude", r"fraud"), ("Règles métier (moteur)", r"business_rule|BusinessRule|operator"), ("Classification des documents", r"classi
+      backend\verification_besoins_techniques.py:166  qshow("Types de documents reconnus", "select doc_type, count(*) from documents group by 1 order by 2 desc")
+
+--- Résultats en base
+  Types de documents reconnus :
+      facture | 19
+      recu | 4
+      contrat | 3
+      note_de_frais | 3
+      bon_livraison | 2
+      cv | 2
+      releve_bancaire | 2
+      formulaire | 1
+      enonces | 1
+      avoir | 1
+      devis | 1
+      autre | 1
+      inconnu | 1
+      attestation_de_travail | 1
+      bulletin_de_paie | 1
+  Langues détectées :
+      fr | 43
+      (non renseignée) | 1
+  Méthodes d'OCR :
+      pdf-natif | 32 | 100.000
+      ocr | 11 | 90.173
+      (aucune) | 1 | None
+  Moteurs d'extraction (moteur, nombre, confiance globale moyenne) :
+      heuristique (local) | 15 | 0.712
+      groq:qwen/qwen3.8-27b+regex | 15 | 0.918
+      ollama:llama3.2:1b+regex | 8 | 0.735
+      heuristique | 4 | 0.545
+      (aucun) | 1 | None
+      ollama:llama3.2:1b | 1 | 0.800
+  Règles métier (actives, origine) :
+      True | manuelle | 1
+      False | manuelle | 1
+  Suggestions de règles (statut) :
+      en_attente | 1
+  Alias de champs (statut, source) :
+      proposee | suggestion | 6
+      desactivee | manuel | 1
+      validee | suggestion | 2
+  Segments vectorisés (modèle, dimension) :
+      (aucune ligne)
+  Configuration d'embeddings (fournisseur, modèle, activée) :
+      (aucune ligne)
+  Modèles d'IA adoptés :
+      qwen/qwen3.8-27b | p-cb2a16c8 | True
+      qwen/qwen3.8-27b | p-cb2a16c8 | False
+      qwen/qwen3.8-27b | p-cb2a16c8 | False
+  Évaluations (mode, précision, verdict) :
+      complet | None | None
+      complet | 73.100 | regression
+      heuristique | 60.300 | regression
+      complet | 73.100 | regression
+      heuristique | 60.300 | regression
+      complet | 84.000 | reference
+      heuristique | 86.400 | reference
+      complet | 87.500 | reference
+  Anomalies (type, gravité, nombre) :
+      fraude | haute | 17
+      champ_manquant | haute | 13
+      incoherence | moyenne | 11
+      doublon | haute | 7
+      incoherence | haute | 6
+      reconciliation | moyenne | 2
+      document_incomplet | moyenne | 2
+      document_incomplet | haute | 1
+
+============================================================================================
+5. TRAÇABILITÉ ET AUDIT
+============================================================================================
+
+--- Journalisation dans le code
+  Écriture dans le journal d'audit : 115 occurrence(s)
+      backend\verification_besoins_techniques.py:182  for lab, pat in [("Écriture dans le journal d'audit", r"audit_log|AuditLog|log_audit|write_audit"), ("Chaînage / hachage", r"prev_hash|hashl
+      backend\verification_besoins_techniques.py:185  qshow("Entrées du journal par organisation", "select tenant_id, count(*) from audit_logs group by 1 order by 1")
+  Chaînage / hachage : 64 occurrence(s)
+      backend\verification_besoins_techniques.py:182  for lab, pat in [("Écriture dans le journal d'audit", r"audit_log|AuditLog|log_audit|write_audit"), ("Chaînage / hachage", r"prev_hash|hashl
+      backend\verification_besoins_techniques.py:188  rows = Q("select tenant_id, id, prev_hash, hash from audit_logs order by tenant_id, id"); breaks = 0; prev = {}; total = len(rows)
+  Scellés / Merkle / signature : 301 occurrence(s)
+      backend\verification_besoins_techniques.py:182  for lab, pat in [("Écriture dans le journal d'audit", r"audit_log|AuditLog|log_audit|write_audit"), ("Chaînage / hachage", r"prev_hash|hashl
+      backend\verification_besoins_techniques.py:193  s = Q("select id, prev_seal_hash, seal_hash, entry_count from audit_seals order by id"); sb = 0; ps = None
+  Événements de validation : 73 occurrence(s)
+      backend\verification_besoins_techniques.py:182  for lab, pat in [("Écriture dans le journal d'audit", r"audit_log|AuditLog|log_audit|write_audit"), ("Chaînage / hachage", r"prev_hash|hashl
+      backend\verification_besoins_techniques.py:199  qshow("Historique des validations (action, nombre)", "select action, count(*) from validation_events group by 1 order by 2 desc")
+
+--- Journal en base
+  Entrées du journal par organisation :
+      1 | 35
+      2 | 1802
+  Actions les plus fréquentes :
+      auth.login | user | 679
+      document.processed | document | 144
+      assistant.ask | assistant | 103
+      document.upload | document | 92
+      llm.send | llm | 72
+      document.reprocess | document | 50
+      assistant.conversation_delete | assistant | 49
+      document.integrate | document | 47
+      document.delete | document | 40
+      llm.blocked | document | 40
+      integration.update | integration | 34
+      llm.send | document | 30
+      document.validate | document | 25
+      export | document | 25
+      document.assignation | document | 24
+  Continuité de la chaîne (prev_hash = hash précédent, par organisation) : 1837 entrées, 0 rupture(s)
+  Scellés : 379 scellé(s), 0 rupture(s) de chaînage ; dernier scellé couvre 1837 entrée(s)
+  Historique des validations (action, nombre) :
+      extraction | 71
+      upload | 44
+      integration | 41
+      retraitement | 29
+      validation | 19
+      assignation | 10
+      correction | 9
+      rejet | 3
+      escalade | 1
+      fin_escalade | 1
+  Notifications (type, priorité) :
+      alerte | moyenne | 5
+      alerte | elevee | 5
+      evenement | info | 4
+
+============================================================================================
+6. BESOINS NON FONCTIONNELS
+============================================================================================
+
+--- Performance : index et temps de traitement
+      documents : 11 index
+          ix_documents_confidence_score (confidence_score)
+          ix_documents_created_at (created_at)
+          ix_documents_doc_type (doc_type)
+          ix_documents_search_vector (search_vector)
+          ix_documents_sha256 (sha256)
+          ix_documents_status (status)
+          ix_documents_status_type (status, doc_type)
+          ix_documents_tenant (tenant_id)
+          ix_documents_tenant_id (tenant_id)
+          ix_documents_uuid (uuid) UNIQUE
+          ix_documents_validated_at (validated_at)
+      extraction_fields : 5 index
+          ix_extraction_fields_alias_rule_id (alias_rule_id)
+          ix_extraction_fields_document_id (document_id)
+          ix_extraction_fields_tenant_id (tenant_id)
+          ix_extraction_fields_uuid (uuid) UNIQUE
+          ix_extraction_fields_value_search (None)
+      audit_logs : 2 index
+          ix_audit_logs_tenant (tenant_id)
+          ix_audit_logs_tenant_id (tenant_id)
+      document_chunks : 4 index
+          ix_document_chunks_document_id (document_id)
+          ix_document_chunks_model (model)
+          ix_document_chunks_tenant_id (tenant_id)
+          ux_document_chunks (document_id, model, chunk_index) UNIQUE
+      notifications : 12 index
+          ix_notifications_category (category)
+          ix_notifications_created (created_at)
+          ix_notifications_created_at (created_at)
+          ix_notifications_doc (document_id)
+          ix_notifications_document_id (document_id)
+          ix_notifications_kind (kind)
+          ix_notifications_tenant (tenant_id)
+          ix_notifications_tenant_id (tenant_id)
+          ix_notifications_user (user_id)
+          ix_notifications_user_id (user_id)
+          ix_notifications_uuid (uuid) UNIQUE
+          ux_notifications_dedup (tenant_id, dedup_key) UNIQUE
+      anomalies : 4 index
+          ix_anomalies_document_id (document_id)
+          ix_anomalies_tenant (tenant_id)
+          ix_anomalies_tenant_id (tenant_id)
+          ix_anomalies_uuid (uuid) UNIQUE
+  Durée de traitement par document (s) : min / moyenne / p95 / max :
+      0.10 / 26.87 / 137.07 / 212.10
+  Part des documents traités en moins de 10 s :
+      28 sur 43
+
+--- Disponibilité, déploiement, maintenabilité
+      trouvé : backend\Dockerfile
+      trouvé : frontend\Dockerfile
+      trouvé : docker-compose.yml
+      trouvé : backend\alembic.ini
+      trouvé : backend\requirements-dev.txt
+      trouvé : backend\requirements-ner.txt
+      trouvé : backend\requirements.txt
+      trouvé : backend\pyproject.toml
+      services de docker-compose.yml : backend, kafka, worker, frontend, rustfs, adminer, rustfs_data
+      migrations Alembic : 0 fichier(s)
+      fichiers de tests : 51
+  Point de contrôle de santé (/health) : 3 occurrence(s)
+      backend\verification_besoins_techniques.py:222  for lab, pat in [("Point de contrôle de santé (/health)", r"/health|healthcheck"), ("Journalisation applicative (logging)", r"logging\.getLo
+  Journalisation applicative (logging) : 33 occurrence(s)
+      backend\verification_besoins_techniques.py:222  for lab, pat in [("Point de contrôle de santé (/health)", r"/health|healthcheck"), ("Journalisation applicative (logging)", r"logging\.getLo
+  Tâches asynchrones (async def) : 6 occurrence(s)
+      backend\verification_besoins_techniques.py:222  for lab, pat in [("Point de contrôle de santé (/health)", r"/health|healthcheck"), ("Journalisation applicative (logging)", r"logging\.getLo
+      sous-dossiers de app/ : core, features
+      lignes de code Python (backend) : 34407
+
+--- Interface (frontend)
+      frontend\package.json : react ^18.3.1, react-dom ^18.3.1, typescript ~5.6.3, vite ^6.0.5, tailwindcss ^4.0.0, react-router-dom ^6.28.0, axios ^1.7.9
+      scripts : dev, build, preview, lint, format, format:check, check
+      fichiers source : 201 ; lignes : 32006
+      attributs d'accessibilité aria-* : 670 ; classes responsive Tailwind (sm:/md:/lg:) : 343
+      états de chargement / messages d'erreur (loading, error, toast) : 933
+
+============================================================================================
+FIN
+============================================================================================
